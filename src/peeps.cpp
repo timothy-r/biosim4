@@ -1,5 +1,5 @@
 // peeps.cpp
-// Manages a container of individual agents of type Indiv and their
+// Manages a container of individual agents of type Individual and their
 // locations in the grid container
 
 #include <iostream>
@@ -24,11 +24,11 @@ void Peeps::init(unsigned population)
 
 
 // Safe to call during multithread mode.
-// Indiv will remain alive and in-world until end of sim step when
+// Individual will remain alive and in-world until end of sim step when
 // drainDeathQueue() is called. It's ok if the same agent gets
 // queued for death multiple times. It does not make sense to
 // call this function for agents already dead.
-void Peeps::queueForDeath(const Indiv &indiv)
+void Peeps::queueForDeath(const Individual &indiv)
 {
     assert(indiv.alive);
 
@@ -52,11 +52,11 @@ void Peeps::drainDeathQueue()
 }
 
 
-// Safe to call during multithread mode. Indiv won't move until end
+// Safe to call during multithread mode. Individual won't move until end
 // of sim step when drainMoveQueue() is called. Should only be called
 // for living agents. It's ok if multiple agents are queued to move
 // to the same location; only the first one will actually get moved.
-void Peeps::queueForMove(const Indiv &indiv, Coord newLoc)
+void Peeps::queueForMove(const Individual &indiv, Coord newLoc)
 {
     assert(indiv.alive);
 

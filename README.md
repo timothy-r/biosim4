@@ -55,7 +55,7 @@ all the individuals in the simulation, stored as instances of struct Indiv in a 
 The indexes in class Grid are indexes into the vector of individuals in class Peeps. Class Peeps keeps a
 container of struct Indiv, but otherwise does not know anything about the internal workings of individuals.
 
-Each individual is represented by an instance of struct Indiv (see indiv.h and indiv.cpp). Struct Indiv
+Each individual is represented by an instance of class Individual (see individual.h and individual.cpp). The class
 contains an individual's genome, its corresponding neural net brain, and a redundant copy of the individual's
 X,Y location in the 2D grid. It also contains a few other parameters for the individual, such as its
 "responsiveness" level, oscillator period, age, and other personal parameters. Struct Indiv knows how

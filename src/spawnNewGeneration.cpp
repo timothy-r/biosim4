@@ -9,12 +9,12 @@
 #include "genome-neurons.h"
 #include "common/include/gridBuilder.h"
 #include "domain/include/genomeBuilder.h"
-#include "domain/include/indivBuilder.h"
+#include "domain/include/individualBuilder.h"
 // #include "dirFactory.h"
 
 namespace BS {
 
-extern std::pair<bool, float> passedSurvivalCriterion(const Indiv &indiv, unsigned challenge);
+extern std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned challenge);
 // Coord findEmptyLocation(Grid grid);
 
 // Requires that the grid, signals, and peeps containers have been allocated.
@@ -42,15 +42,15 @@ void initializeGeneration0()
         p.sexualReproduction, p.chooseParentsByFitness
     );
 
-    IndivBuilder indivBuilder = IndivBuilder(
-        randomUint, grid, genomeBuilder, p.longProbeDistance
+    IndividualBuilder individualBuilder = IndividualBuilder(
+        randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
     );
 
     // Spawn the population. The peeps container has already been allocated,
     // just clear and reuse it
     for (uint16_t index = 1; index <= p.population; ++index) {
         
-        indivBuilder.initIndividual(peeps[index], index);
+        individualBuilder.initIndividual(peeps[index], index);
 
         // peeps[index].initialize(
         //     index, 
@@ -102,14 +102,14 @@ void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentG
         p.sexualReproduction, p.chooseParentsByFitness
     );
 
-    IndivBuilder indivBuilder = IndivBuilder(
-        randomUint, grid, genomeBuilder, p.longProbeDistance
+    IndividualBuilder individualBuilder = IndividualBuilder(
+        randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
     );
 
     // Spawn the population. This overwrites all the elements of peeps[]
     for (uint16_t index = 1; index <= p.population; ++index) {
 
-        indivBuilder.reinitIndividual(peeps[index], index, parentGenomes);
+        individualBuilder.reinitIndividual(peeps[index], index, parentGenomes);
 
         // peeps[index].initialize(
         //     index, 
@@ -136,7 +136,7 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
     unsigned sacrificedCount = 0; // for the altruism challenge
 
     extern void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount);
-    extern std::pair<bool, float> passedSurvivalCriterion(const Indiv &indiv, unsigned challenge);
+    extern std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned challenge);
     extern void displaySignalUse();
 
     // This container will hold the indexes and survival scores (0.0..1.0)

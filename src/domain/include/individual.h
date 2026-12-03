@@ -1,7 +1,7 @@
-#ifndef INDIV_H_INCLUDED
-#define INDIV_H_INCLUDED
+#ifndef INDIVIDUAL_H_INCLUDED
+#define INDIVIDUAL_H_INCLUDED
 
-// Indiv is the structure that represents one individual agent.
+// Individual is the structure that represents one individual agent.
 #include <memory>
 #include <algorithm>
 #include <cstdint>
@@ -21,7 +21,7 @@ namespace BS {
 
 constexpr float initialNeuronOutput() { return 0.5; }
 
-class Indiv {
+class Individual {
 
     public:
 
@@ -42,7 +42,7 @@ class Indiv {
         unsigned challengeBits; // modified when the indiv accomplishes some task
         
 
-        void initialize(uint16_t index, Coord loc, std::shared_ptr<Genome> genome, Dir lastMove, unsigned dist);
+        void initialize(uint16_t index, Coord loc, std::shared_ptr<Genome> genome, Dir lastMove, unsigned dist, unsigned maxNumberNeurons);
 
         std::array<float, Action::NUM_ACTIONS> feedForward(unsigned simStep); // reads sensors, returns actions
         
@@ -51,8 +51,6 @@ class Indiv {
         // make getSensor private
         float getSensor(Sensor sensorNum, unsigned simStep) const;
 
-        void createWiringFromGenome(); // creates .nnet member from .genome member
-        
         // void printNeuralNet() const;
         
         // move to a presentation class
@@ -62,9 +60,10 @@ class Indiv {
     
     private:
 
+        void createWiringFromGenome(unsigned maxNumberNeurons);
         Coord birthLoc;
 };
 
 } // end namespace BS
 
-#endif // INDIV_H_INCLUDED
+#endif // INDIVIDUAL_H_INCLUDED

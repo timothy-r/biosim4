@@ -1,17 +1,19 @@
-#include "../include/indivBuilder.h"
+#include "../include/individualBuilder.h"
 
 
 namespace BS
 {
 
-    IndivBuilder::IndivBuilder(RandomUintGenerator &r, Grid &g, GenomeBuilder &builder, unsigned dist) :
-        randomUint{r}, grid{g}, genomeBuilder{builder}, longProbeDist{dist}
+    IndividualBuilder::IndividualBuilder(RandomUintGenerator &r, Grid &g, GenomeBuilder &builder,
+                              unsigned dist, unsigned maxNumberNeurons) :
+        randomUint{r}, grid{g}, genomeBuilder{builder}, longProbeDist{dist},
+        maxNumberNeurons{maxNumberNeurons}
     {}
 
     /**
      * 
     */
-    void IndivBuilder::initIndividual(Indiv &i, uint16_t index)
+    void IndividualBuilder::initIndividual(Individual &i, uint16_t index)
     {
         Coord loc = findEmptyLocation();
 
@@ -20,14 +22,15 @@ namespace BS
             loc,
             genomeBuilder.makeRandomGenome(),
             DirFactory::random8(),
-            longProbeDist
+            longProbeDist,
+            maxNumberNeurons
         );
 
         // place the indiv on the Grid
         grid.set(loc, index);
     }
 
-    void IndivBuilder::reinitIndividual(Indiv &i, uint16_t index, const std::vector<std::shared_ptr<Genome>> &parentGenomes)
+    void IndividualBuilder::reinitIndividual(Individual &i, uint16_t index, const std::vector<std::shared_ptr<Genome>> &parentGenomes)
     {
         Coord loc = findEmptyLocation();
 
@@ -36,14 +39,15 @@ namespace BS
             loc,
             genomeBuilder.generateChildGenome(parentGenomes),
             DirFactory::random8(),
-            longProbeDist
+            longProbeDist,
+            maxNumberNeurons
         );
 
         // place the indiv on the Grid
         grid.set(loc, index);
     }
 
-    Coord IndivBuilder::findEmptyLocation() const
+    Coord IndividualBuilder::findEmptyLocation() const
     {
         Coord loc;
         uint16_t size_x = grid.sizeX();

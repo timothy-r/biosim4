@@ -7,7 +7,7 @@
 namespace BS {
 
 // Returns true and a score 0.0..1.0 if passed, false if failed
-std::pair<bool, float> passedSurvivalCriterion(const Indiv &indiv, unsigned challenge)
+std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned challenge)
 {
     if (!indiv.alive) {
         return { false, 0.0 };
@@ -198,7 +198,7 @@ std::pair<bool, float> passedSurvivalCriterion(const Indiv &indiv, unsigned chal
         }
 
     // This challenge is partially handled in endOfSimStep(), where individuals
-    // that are touching a wall are flagged in their Indiv record. They are
+    // that are touching a wall are flagged in their Individual record. They are
     // allowed to continue living. Here at the end of the generation, any that
     // never touch a wall will die. All that touched a wall at any time during
     // their life will become parents.

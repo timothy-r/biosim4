@@ -22,7 +22,7 @@ namespace BS {
 extern void initializeGeneration0();
 extern unsigned spawnNewGeneration(unsigned generation, unsigned murderCount);
 extern void displaySampleGenomes(unsigned count);
-extern void executeActions(Indiv &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels);
+extern void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels);
 extern void endOfSimStep(unsigned simStep, unsigned generation);
 extern void endOfGeneration(unsigned generation);
 
@@ -64,7 +64,7 @@ The other important variables are:
          For many simulation scenarios, this matches our indiv.age member.
     randomUint - global random number generator, a private instance is given to each thread
 **********************************************************************************************/
-void simStepOneIndiv(Indiv &indiv, unsigned simStep)
+void simStepOneIndiv(Individual &indiv, unsigned simStep)
 {
     ++indiv.age; // for this implementation, tracks simStep
     auto actionLevels = indiv.feedForward(simStep);
@@ -89,7 +89,7 @@ then keeps them updated as the config file (biosim4.ini) changes.
 The main simulator-wide data structures are:
     grid - where the agents live (identified by their non-zero index). 0 means empty.
     signals - multiple layers overlay the grid, hold pheromones
-    peeps - an indexed set of agents of type Indiv; indexes start at 1
+    peeps - an indexed set of agents of type Individual; indexes start at 1
 
 The important simulator-wide variables are:
     generation - starts at 0, then increments every time the agents die and reproduce.

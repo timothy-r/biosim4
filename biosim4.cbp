@@ -61,8 +61,8 @@
 		<Unit filename="src/grid.h" />
 		<Unit filename="src/imageWriter.cpp" />
 		<Unit filename="src/imageWriter.h" />
-		<Unit filename="src/indiv.cpp" />
-		<Unit filename="src/indiv.h" />
+		<Unit filename="src/domain/src/individual.cpp" />
+		<Unit filename="src/domain/include/individual.h" />
 		<Unit filename="src/main.cpp" />
 		<Unit filename="src/params.cpp" />
 		<Unit filename="src/params.h" />

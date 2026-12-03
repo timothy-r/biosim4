@@ -43,6 +43,7 @@ set(
     ../src/domain/src/connectionList.cpp
     ../src/domain/src/genomeBuilder.cpp
     ../src/domain/src/genome.cpp
+    ../src/domain/src/individual.cpp
 
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
@@ -50,6 +51,7 @@ set(
     ../src/domain/test/test_neuralNet.cpp
     ../src/domain/test/test_genomeBuilder.cpp
     ../src/domain/test/test_genome.cpp
+    ../src/domain/test/test_individual.cpp
 
     )
 

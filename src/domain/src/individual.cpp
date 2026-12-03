@@ -1,9 +1,6 @@
-#include <iostream>
 #include <cassert>
 
-#include "../include/indiv.h"
-#include "../../simulator.h"
-// #include "../../dirFactory.h"
+#include "../include/individual.h"
 
 namespace BS {
 
@@ -11,7 +8,8 @@ namespace BS {
     // The responsiveness parameter will be initialized here to maximum value
     // of 1.0, then depending on which action activation function is used,
     // the default undriven value may be changed to 1.0 or action midrange.
-    void Indiv::initialize(uint16_t index_, Coord loc_, std::shared_ptr<Genome> genome_, Dir lastMove, unsigned dist)
+    void Individual::initialize(uint16_t index_, Coord loc_, std::shared_ptr<Genome> genome_, Dir lastMove, unsigned dist,
+                           unsigned maxNumberNeurons)
     {
         index = index_;
         loc = loc_;
@@ -27,7 +25,7 @@ namespace BS {
         
         genome = genome_;
 
-        createWiringFromGenome();
+        createWiringFromGenome(maxNumberNeurons);
     }
 
     // This function is used when an agent is spawned. This function converts the
@@ -37,13 +35,13 @@ namespace BS {
     // connection feeds a neuron that does not itself feed anything else.
     // Neurons get renumbered in the process:
     // 1. Create a set of referenced neuron numbers where each index is in the
-    //    range 0..p.genomeMaxLength-1, keeping a count of outputs for each neuron.
+    //    range 0..maxNumberNeurons - 1, keeping a count of outputs for each neuron.
     // 2. Delete any referenced neuron index that has no outputs or only feeds itself.
     // 3. Renumber the remaining neurons sequentially starting at 0.
-    void Indiv::createWiringFromGenome()
+    void Individual::createWiringFromGenome(unsigned maxNumberNeurons)
     {
         NodeMap nodeMap;  // list of neurons and their number of inputs and outputs
-        ConnectionList connectionList(p.maxNumberNeurons, nodeMap); // synaptic connections
+        ConnectionList connectionList(maxNumberNeurons, nodeMap); // synaptic connections
 
         // Convert the indiv's genome to a renumbered connection list
         connectionList.renumber(genome);
@@ -59,8 +57,7 @@ namespace BS {
         // the number of outputs for each neuron. Now we'll renumber the neurons
         // starting at zero.
 
-        // remove dependency on global Params instance
-        assert(nodeMap.size() <= p.maxNumberNeurons);
+        assert(nodeMap.size() <= maxNumberNeurons);
 
         uint16_t newNumber = 0;
         for (auto & node : nodeMap) {
@@ -111,7 +108,7 @@ namespace BS {
     }
     
 
-    float Indiv::distanceMoved() const
+    float Individual::distanceMoved() const
     {
         return (loc - birthLoc).length();
     }

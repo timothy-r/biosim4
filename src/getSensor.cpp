@@ -195,7 +195,7 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir)
 
 
 // Returned sensor values range SENSOR_MIN..SENSOR_MAX
-float Indiv::getSensor(Sensor sensorNum, unsigned simStep) const
+float Individual::getSensor(Sensor sensorNum, unsigned simStep) const
 {
     float sensorVal = 0.0;
 
@@ -348,7 +348,7 @@ float Indiv::getSensor(Sensor sensorNum, unsigned simStep) const
         // else returns a similarity match in the sensor range 0.0..1.0
         Coord loc2 = loc + lastMoveDir;
         if (grid.isInBounds(loc2) && grid.isOccupiedAt(loc2)) {
-            const Indiv &indiv2 = peeps.getIndiv(loc2);
+            const Individual &indiv2 = peeps.getIndiv(loc2);
             if (indiv2.alive) {
                 sensorVal = genomeSimilarity(genome, indiv2.genome); // 0.0..1.0
             }

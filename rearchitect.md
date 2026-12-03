@@ -6,7 +6,7 @@
 
 [x] move the static Dir::random8() method to a factory method - out of the Dir class
 
-    * pass the dir instance to the Indiv::initialise() method
+    * pass the dir instance to the Individual::initialise() method
         * instead of it calling Dir::random8()
     
     * executeActions() Action::MOVE_RANDOM
@@ -48,24 +48,24 @@
 * Declare class responsibilities and the domain model first
 * Find other domain models hidden in the procedural code
 
-    * Indiv(idual) - rename to full name?
+    * Individual
         * convert to a class
-        * create a IndivBuilder class
-        * move feedForward method to indiv.cpp
-        * Indiv::getSensor method to Peeps class?
-        * Indiv::createWiringFromGenome - move to a builder / factory?
-        * move Indiv::feedForward to be a NeuralNet class method?
+        * create an IndividualBuilder class
+        * move feedForward method to individual.cpp
+        * Individual::getSensor method to Peeps class?
+        * Individual::createWiringFromGenome - move to a builder / factory?
+        * move Individual::feedForward to be a NeuralNet class method?
 
     * Peeps - rename to Population?
         * make into a wrapper around grid, pass grid instance to constructor
         * change
         if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Indiv &indiv2 = peeps.getIndiv(otherLoc);
+                Individual &indiv2 = peeps.getIndiv(otherLoc);
         }
 
         * to
             if peeps.hasIndiv(loc){
-                Indiv &indiv2 = peeps.getIndiv(loc);
+                Individual &indiv2 = peeps.getIndiv(loc);
             }
         
     * Gene 
@@ -76,7 +76,7 @@
     * genome-compare.cpp
     * factory / builders of the domain
 
-* move executeActions() to be an Indiv class method
+* move executeActions() to be an Individual class method
 
 # application
 * classes / code
@@ -134,8 +134,8 @@
 
 # Peeps & Grid
 
-* think about how Peeps interacts with Grid and Indiv
-* also how an Indiv behaviour is a combination of its position on the grid, its neural network & the pheremones, Indiv uses global Grid instance, should it have a reference?
+* think about how Peeps interacts with Grid and Individual
+* also how an Individual behaviour is a combination of its position on the grid, its neural network & the pheremones, Individual uses global Grid instance, should it have a reference?
 
 * grid is used directly to understand the game area
 
@@ -144,9 +144,9 @@
 * Peeps::drainMoveQueue
 
 
-* rewrite 'Indiv move' as a Grid method? moving individuals must then be declared as a responsibility of Grid
+* rewrite 'Individual move' as a Grid method? moving individuals must then be declared as a responsibility of Grid
 
-bool Grid::moveIndiv(Indiv i, Coord newLoc)
+bool Grid::moveIndiv(Individual i, Coord newLoc)
 {
     if (isEmptyAt(newLoc)) {
         Dir moveDir = (newLoc - indiv.loc).asDir();

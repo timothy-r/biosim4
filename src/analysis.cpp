@@ -144,7 +144,7 @@ void printSensorsActions()
 
 
 // Format: 32-bit hex strings, one per gene
-void Indiv::printGenome() const
+void Individual::printGenome() const
 {
     constexpr unsigned genesPerLine = 8;
     unsigned count = 0;
@@ -182,7 +182,7 @@ void Indiv::printGenome() const
 //        NEURON m
 //    Neuron y ...
 //*/
-//void Indiv::printNeuralNet() const
+//void Individual::printNeuralNet() const
 //{
 //    for (unsigned action = 0; action < Action::NUM_ACTIONS; ++action) {
 //        bool actionDisplayed = false;
@@ -231,7 +231,7 @@ void Indiv::printGenome() const
 
 // This prints a neural net in a form that can be processed with
 // graph-nnet.py to produce a graphic illustration of the net.
-void Indiv::printIGraphEdgeList() const
+void Individual::printIGraphEdgeList() const
 {
     for (auto & conn : nnet.connections) {
         if (conn.sourceType == SENSOR) {
@@ -323,7 +323,7 @@ void displaySensorActionReferenceCounts()
 
     for (unsigned index = 1; index <= p.population; ++index) {
         if (peeps[index].alive) {
-            const Indiv &indiv = peeps[index];
+            const Individual &indiv = peeps[index];
             for (const Gene &gene : indiv.nnet.connections) {
                 if (gene.sourceType == SENSOR) {
                     assert(gene.sourceNum < Sensor::NUM_SENSES);

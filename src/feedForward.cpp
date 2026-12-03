@@ -16,7 +16,7 @@ There is no back-propagation in this simulator. Once an individual's neural net
 brain is wired at birth, the weights and topology do not change during the
 individual's lifetime.
 
-The data structure Indiv::neurons contains internal neurons, and Indiv::connections
+The data structure Individual::neurons contains internal neurons, and Individual::connections
 holds the connections between the neurons.
 
 We have three types of neurons:
@@ -26,7 +26,7 @@ We have three types of neurons:
 
      internal neurons - each takes inputs from sensors or other internal neurons;
          each has output value in the range NEURON_MIN..NEURON_MAX (-1.0..1.0). The
-         output value for each neuron is stored in Indiv::neurons[] and survives from
+         output value for each neuron is stored in Individual::neurons[] and survives from
          one simStep to the next. (For example, a neuron that feeds itself will use
          its output value that was latched from the previous simStep.) Inputs to the
          neurons are summed each simStep in a temporary container and then discarded
@@ -39,7 +39,7 @@ We have three types of neurons:
          actionLevels[] which is returned to the caller by value (thanks RVO).
 ********************************************************************************/
 
-std::array<float, Action::NUM_ACTIONS> Indiv::feedForward(unsigned simStep)
+std::array<float, Action::NUM_ACTIONS> Individual::feedForward(unsigned simStep)
 {
     // This container is used to return values for all the action outputs. This array
     // contains one value per action neuron, which is the sum of all its weighted

@@ -66,7 +66,7 @@ simulator step by endOfSimStep() in a single thread after all individuals have b
 evaluated multithreadedly.
 **********************************************************************************/
 
-void executeActions(Indiv &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels)
+void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels)
 {
     // Only a subset of all possible actions might be enabled (i.e., compiled in).
     // This returns true if the specified action is enabled. See sensors-actions.h
@@ -134,7 +134,7 @@ void executeActions(Indiv &indiv, std::array<float, Action::NUM_ACTIONS> &action
         if (level > killThreshold && prob2bool((level - ACTION_MIN) / ACTION_RANGE)) {
             Coord otherLoc = indiv.loc + indiv.lastMoveDir;
             if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Indiv &indiv2 = peeps.getIndiv(otherLoc);
+                Individual &indiv2 = peeps.getIndiv(otherLoc);
                 assert((indiv.loc - indiv2.loc).length() == 1);
                 peeps.queueForDeath(indiv2);
             }

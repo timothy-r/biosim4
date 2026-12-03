@@ -1,8 +1,11 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 #include "./gene.h"
+#include "../../sensors-actions.h"
 
 namespace BS
 {
@@ -33,7 +36,7 @@ namespace BS
 
 
     struct NeuralNet {
-        
+
         std::vector<Gene> connections; // connections are equivalent to genes
 
         struct Neuron {
@@ -41,6 +44,10 @@ namespace BS
             bool driven;        // undriven neurons have fixed output values
         };
         std::vector<Neuron> neurons;
+
+        // Reads each sensor connection in order and retains neuron outputs for the next step.
+        std::array<float, Action::NUM_ACTIONS> feedForward(
+            const std::function<float(Sensor)> &readSensor);
     };
 
 }

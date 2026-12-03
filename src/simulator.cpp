@@ -15,6 +15,7 @@
 #include <utility>
 #include <algorithm>
 #include "simulator.h"     // the simulator data structures
+#include "genome-neurons.h"
 #include "imageWriter.h"   // this is for generating the movies
 
 namespace BS {
@@ -67,7 +68,26 @@ The other important variables are:
 void simStepOneIndiv(Individual &indiv, unsigned simStep)
 {
     ++indiv.age; // for this implementation, tracks simStep
-    auto actionLevels = indiv.feedForward(simStep);
+    const IndividualSensorContext sensorContext{
+        grid, p.sizeX, p.sizeY, p.stepsPerGeneration, p.populationSensorRadius,
+        p.signalSensorRadius, p.shortProbeBarrierDistance, SIGNAL_MAX,
+        visitNeighborhood,
+        [](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
+        [](const std::shared_ptr<Genome> &genome, Coord loc) {
+            if (grid.isInBounds(loc) && grid.isOccupiedAt(loc)) {
+                const Individual &neighbor = peeps.getIndiv(loc);
+                if (neighbor.alive) {
+                    return genomeSimilarity(genome, neighbor.genome);
+                }
+            }
+            return 0.0f;
+        },
+        []() -> unsigned { return randomUint(); },
+        [](Sensor sensor, float value) {
+            std::cout << "sensorVal=" << static_cast<int>(value) << " for " << sensorName(sensor) << std::endl;
+        },
+    };
+    auto actionLevels = indiv.feedForward(simStep, sensorContext);
     executeActions(indiv, actionLevels);
 }
 

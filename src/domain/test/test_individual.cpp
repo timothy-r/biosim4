@@ -1,5 +1,7 @@
 #include "../include/individual.h"
 
+#include "../../common/include/grid.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
@@ -25,6 +27,31 @@ namespace BS {
         CHECK(twoNeurons.nnet.neurons.size() == 2);
         REQUIRE(twoNeurons.nnet.connections.size() == 4);
         CHECK(twoNeurons.nnet.connections.back().sourceNum == 1);
+    }
+
+    TEST_CASE("Individual feed-forward uses explicit sensor settings and random input", "[Individual]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{SENSOR, AGE, ACTION, MOVE_X, 8192});
+        genome->add(Gene{SENSOR, RANDOM, ACTION, MOVE_Y, 8192});
+
+        Individual individual;
+        individual.initialize(1, Coord{}, genome, Dir{}, 4, 1);
+        individual.age = 25;
+
+        Grid grid;
+        const IndividualSensorContext context{
+            grid, 64, 64, 100, 2.5f, 2.0f, 4, UINT8_MAX,
+            [](Coord, float, std::function<void(Coord)>) { FAIL("Unexpected neighborhood lookup"); },
+            [](unsigned, Coord) -> unsigned { FAIL("Unexpected signal lookup"); return 0; },
+            [](const std::shared_ptr<Genome> &, Coord) { FAIL("Unexpected genome lookup"); return 0.0f; },
+            []() -> unsigned { return 0; },
+            [](Sensor, float) { FAIL("Invalid sensor reading"); },
+        };
+        const auto actions = individual.feedForward(25, context);
+
+        CHECK(actions[MOVE_X] == 0.25f);
+        CHECK(actions[MOVE_Y] == 0.0f);
     }
 
 } // namespace BS

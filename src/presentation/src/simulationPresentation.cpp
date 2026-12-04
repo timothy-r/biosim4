@@ -68,6 +68,9 @@ void SimulationPresentation::updateGraphLog(const std::string &command)
 
 bool SimulationPresentation::appendEpochLog(const EpochLogEntry &entry, const std::string &logDir)
 {
+    if (liveFrames) {
+        liveFrames->recordGeneration(entry);
+    }
     return BS::appendEpochLog(entry, logDir);
 }
 

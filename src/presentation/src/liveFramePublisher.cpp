@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <locale>
 #include <random>
 #include <regex>
 #include <sstream>
@@ -61,6 +62,7 @@ void LiveFramePublisher::start()
     try {
         runId = newRunId();
         frame.reset();
+        generationStats.reset();
         nextFrame = {};
         writeStatus(false);
         enabled = true;
@@ -108,6 +110,19 @@ void LiveFramePublisher::publish(ImageWriter &writer, unsigned generation, unsig
     }
 }
 
+void LiveFramePublisher::recordGeneration(const EpochLogEntry &entry)
+{
+    if (!enabled) {
+        return;
+    }
+    generationStats = entry;
+    try {
+        writeStatus(false);
+    } catch (const std::exception &error) {
+        disable(error.what());
+    }
+}
+
 void LiveFramePublisher::finish()
 {
     if (!enabled) {
@@ -129,6 +144,7 @@ void LiveFramePublisher::writeStatus(bool finished) const
 {
     const auto temporary = directory / "status.tmp.json";
     std::ofstream output;
+    output.imbue(std::locale::classic());
     output.exceptions(std::ios::failbit | std::ios::badbit);
     output.open(temporary);
     output << "{\"runId\":\"" << runId << "\",\"state\":\""
@@ -137,6 +153,14 @@ void LiveFramePublisher::writeStatus(bool finished) const
     if (frame) {
         output << "{\"sequence\":" << frame->sequence << ",\"generation\":" << frame->generation
                << ",\"step\":" << frame->step << ",\"url\":\"/frames/" << frameName(frame->sequence) << "\"}";
+    } else {
+        output << "null";
+    }
+    output << ",\"generationStats\":";
+    if (generationStats) {
+        output << "{\"generation\":" << generationStats->generation
+               << ",\"geneticDiversity\":" << generationStats->geneticDiversity
+               << ",\"averageGenomeLength\":" << generationStats->averageGenomeLength << '}';
     } else {
         output << "null";
     }

@@ -213,6 +213,7 @@ TEST_CASE_METHOD(PresentationFixture, "Live status refers to the completed frame
     const auto initial = readStatus();
     CHECK(initial.find("\"state\":\"running\"") != std::string::npos);
     CHECK(initial.find("\"frame\":null") != std::string::npos);
+    CHECK(initial.find("\"generationStats\":null") != std::string::npos);
 
     livePresentation.publishLiveFrame(3, 7, 4, 2);
     const auto running = readStatus();
@@ -229,10 +230,17 @@ TEST_CASE_METHOD(PresentationFixture, "Live status refers to the completed frame
     CHECK(std::filesystem::exists(liveDirectory / "latest.jpg"));
     CHECK_FALSE(std::filesystem::exists(liveDirectory / "status.tmp.json"));
 
+    REQUIRE(livePresentation.appendEpochLog({3, 2, 0, 0.25f, 1.5f}, params.logDir));
+    const auto generation = readStatus();
+    CHECK(generation.find("\"generationStats\":{\"generation\":3,\"geneticDiversity\":0.25,"
+                          "\"averageGenomeLength\":1.5}") != std::string::npos);
+    CHECK(generation.find(file.filename().string()) != std::string::npos);
+
     livePresentation.finishRun();
     const auto finished = readStatus();
     CHECK(finished.find("\"state\":\"finished\"") != std::string::npos);
     CHECK(finished.find(file.filename().string()) != std::string::npos);
+    CHECK(finished.find("\"geneticDiversity\":0.25") != std::string::npos);
 
     livePresentation.startWorld(grid, people);
     CHECK(readStatus().find("\"frame\":null") != std::string::npos);
@@ -241,6 +249,7 @@ TEST_CASE_METHOD(PresentationFixture, "Live status refers to the completed frame
     const auto restarted = readStatus();
     CHECK(restarted.find("\"sequence\":1,\"generation\":0,\"step\":0") != std::string::npos);
     CHECK(restarted.find(file.filename().string()) == std::string::npos);
+    CHECK(restarted.find("\"generationStats\":null") != std::string::npos);
     const auto latest = cv::imread((liveDirectory / "latest.jpg").string());
     REQUIRE_FALSE(latest.empty());
     CHECK(latest.cols == 6 * grid.sizeX());

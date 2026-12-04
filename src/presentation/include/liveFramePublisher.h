@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 
+#include "../../application/include/epochLogEntry.h"
+
 namespace BS {
 
 struct ImageWriter;
@@ -16,6 +18,7 @@ public:
 
     void start();
     void publish(ImageWriter &writer, unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize);
+    void recordGeneration(const EpochLogEntry &entry);
     void finish();
 
 private:
@@ -32,6 +35,7 @@ private:
     std::filesystem::path directory;
     std::string runId;
     std::optional<Frame> frame;
+    std::optional<EpochLogEntry> generationStats;
     std::chrono::steady_clock::time_point nextFrame{};
     bool enabled = false;
 };

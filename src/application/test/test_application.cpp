@@ -1,11 +1,10 @@
 #include "paramManager.h"
 #include "simulation.h"
 #include "simulationOutput.h"
+#include "support/temporaryDirectory.h"
 
 #include <cstddef>
-#include <filesystem>
 #include <fstream>
-#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,28 +16,9 @@ namespace BS {
 namespace {
 
 class ConfigFixture {
+    Test::TemporaryDirectory directory{"biosim4-application-"};
+
 public:
-    ConfigFixture()
-    {
-        const auto tempRoot = std::filesystem::temp_directory_path();
-        std::random_device random;
-        for (unsigned attempt = 0; attempt < 16; ++attempt) {
-            const auto candidate = tempRoot / ("biosim4-application-" + std::to_string(random()));
-            if (std::filesystem::create_directory(candidate)) {
-                directory = candidate;
-                config = (directory / "test.ini").string();
-                return;
-            }
-        }
-        FAIL("Could not create a unique temporary directory for the application tests");
-    }
-
-    ~ConfigFixture()
-    {
-        std::error_code error;
-        std::filesystem::remove_all(directory, error);
-    }
-
     void writeConfig(std::string_view contents) const
     {
         std::ofstream file(config);
@@ -47,10 +27,7 @@ public:
         REQUIRE(file.good());
     }
 
-    std::string config;
-
-private:
-    std::filesystem::path directory;
+    std::string config = (directory.path() / "test.ini").string();
 };
 
 TEST_CASE("ParamManager initializes the simulation defaults", "[Application][ParamManager]")
@@ -196,6 +173,86 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reads edits to the registered conf
     manager.updateFromConfigFile(1);
     CHECK(params.responsiveness == 0.75f);
     CHECK(params.videoStride == 4);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager ignores empty settings and lines without an assignment",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        population = 31
+        population =
+        sizeX = # missing value
+        not a setting
+        saveVideo = false
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
+    CHECK(manager.getParamRef().population == 31);
+    CHECK(manager.getParamRef().sizeX == 128);
+    CHECK_FALSE(manager.getParamRef().saveVideo);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager accepts the largest RNG seed and rejects overflowing values",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        RNGSeed = 4294967295
+        RNGSeed = 4294967296
+        population = 99999999999999999999999999999
+        numThreads = 1
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
+    CHECK(manager.getParamRef().RNGSeed == RANDOM_UINT_MAX);
+    CHECK(manager.getParamRef().population == 3000);
+    CHECK(manager.getParamRef().numThreads == 1);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing generation qualifiers",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        responsiveness = 0.25
+        responsiveness@ = 0.5
+        responsiveness@4294967297 = 1
+        responsiveness@99999999999999999999999999999 = 1
+        responsiveness@2 = 0.75
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(1));
+    CHECK(manager.getParamRef().responsiveness == 0.25f);
+    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 0);
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(2));
+    CHECK(manager.getParamRef().responsiveness == 0.75f);
+    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 2);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific rate values without accepting junk",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        pointMutationRate = 2.5e-1
+        pointMutationRate = 0.5suffix
+        deletionRatio = 0.625
+        geneInsertionDeletionRate = 0
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+
+    CHECK(manager.getParamRef().pointMutationRate == 0.25);
+    CHECK(manager.getParamRef().deletionRatio == 0.625);
+    CHECK(manager.getParamRef().geneInsertionDeletionRate == 0.0);
 }
 
 class RecordingOutput final : public SimulationOutput {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -71,9 +72,11 @@ void ParamManager::registerConfigFile(const char *filename)
 }
 
 
-bool checkIfUint(const std::string &s)
+static bool readUnsigned(const std::string &text, unsigned &value)
 {
-    return s.find_first_not_of("0123456789") == std::string::npos;
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    return result.ec == std::errc{} && result.ptr == end;
 }
 
 
@@ -88,13 +91,11 @@ bool checkIfInt(const std::string &s)
 }
 
 
-bool checkIfFloat(const std::string &s)
+static bool readFloat(const std::string &text, double &value)
 {
-    std::istringstream iss(s);
-    double d;
-    iss >> std::noskipws >> d; // noskipws considers leading whitespace invalid
-    // Check the entire string was consumed and if either failbit or badbit is set
-    return iss.eof() && !iss.fail();
+    std::istringstream input(text);
+    input >> std::noskipws >> value;
+    return input.eof() && !input.fail();
 }
 
 
@@ -121,10 +122,10 @@ void ParamManager::ingestParameter(std::string name, std::string val)
                    [](unsigned char c){ return std::tolower(c); });
     //std::cout << name << " " << val << '\n' << std::endl;
 
-    bool isUint = checkIfUint(val);
-    unsigned uVal = isUint ? (unsigned)std::stol(val.c_str()) : 0;
-    bool isFloat = checkIfFloat(val);
-    double dVal = isFloat ? std::stod(val.c_str()) : 0.0;
+    unsigned uVal = 0;
+    const bool isUint = readUnsigned(val, uVal);
+    double dVal = 0.0;
+    const bool isFloat = readFloat(val, dVal);
     bool isBool = checkIfBool(val);
     bool bVal = getBoolVal(val);
 
@@ -269,24 +270,32 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
     if (cFile.is_open()) {
         std::string line;
         while(getline(cFile, line)){
-            line.erase(std::remove_if(line.begin(), line.end(), isspace),
-                                 line.end());
-            if(line[0] == '#' || line.empty()) {
+            line.erase(std::remove_if(line.begin(), line.end(),
+                                      [](unsigned char c) { return std::isspace(c); }),
+                       line.end());
+            if (line.empty() || line.front() == '#') {
                 continue;
             }
-            auto delimiterPos = line.find("=");
+            const auto delimiterPos = line.find('=');
+            if (delimiterPos == std::string::npos) {
+                continue;
+            }
             auto name = line.substr(0, delimiterPos);
+            const auto valueWithComment = line.substr(delimiterPos + 1);
+            const auto value = valueWithComment.substr(0, valueWithComment.find('#'));
+            if (value.empty()) {
+                continue;
+            }
 
             // Process the generation specifier if present:
             auto generationDelimiterPos = name.find("@");
             if (generationDelimiterPos < name.size()) {
-                auto generationSpecifier = name.substr(generationDelimiterPos + 1);
-                bool isUint = checkIfUint(generationSpecifier);
-                if (!isUint) {
+                const auto generationSpecifier = name.substr(generationDelimiterPos + 1);
+                unsigned activeFromGeneration = 0;
+                if (!readUnsigned(generationSpecifier, activeFromGeneration)) {
                     std::cerr << "Invalid generation specifier: " << name << ".\n";
                     continue;
                 }
-                unsigned activeFromGeneration = (unsigned)std::stol(generationSpecifier);
                 if (activeFromGeneration > generationNumber) {
                     continue; // This parameter value is not active yet
                 }
@@ -297,15 +306,6 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
                 name = name.substr(0, generationDelimiterPos);
             }
 
-            std::transform(name.begin(), name.end(), name.begin(),
-                        [](unsigned char c){ return std::tolower(c); });
-            auto value0 = line.substr(delimiterPos + 1);
-            auto delimiterComment = value0.find("#");
-            auto value = value0.substr(0, delimiterComment);
-            auto rawValue = value;
-            value.erase(std::remove_if(value.begin(), value.end(), isspace),
-                                 value.end());
-            //std::cout << name << " " << value << '\n' << std::endl;
             ingestParameter(name, value);
         }
     }

@@ -107,7 +107,11 @@ uint32_t RandomUintGenerator::operator()()
 unsigned RandomUintGenerator::operator()(unsigned min, unsigned max)
 {
     assert(max >= min);
-    return ((*this)() % (max - min + 1)) + min;
+    const auto value = (*this)();
+    if (min == 0 && max == UINT_MAX) {
+        return value;
+    }
+    return (value % (max - min + 1)) + min;
 }
 
 

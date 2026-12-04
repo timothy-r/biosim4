@@ -17,6 +17,8 @@ namespace BS {
     {
         data = Layer(sizeX, sizeY);
         layers = std::vector<Layer>(numLayers, Layer(sizeX, sizeY));
+        barrierLocations.clear();
+        barrierCenters.clear();
     }
 
     /**

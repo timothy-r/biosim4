@@ -1,20 +1,38 @@
 #include "../src/application/include/simulation.h"
 #include "simulationPresentation.h"
+#include "support/temporaryDirectory.h"
 #include "../src/common/include/gridBuilder.h"
 #include "../src/domain/include/individualBuilder.h"
 
 #include <array>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
 
 struct SimulationGenerationTestAccess {
     static constexpr unsigned rightHalfChallenge = Simulation::CHALLENGE_RIGHT_HALF;
+    static constexpr unsigned circleChallenge = Simulation::CHALLENGE_CIRCLE;
+    static constexpr unsigned weightedCenterChallenge = Simulation::CHALLENGE_CENTER_WEIGHTED;
+    static constexpr unsigned againstWallChallenge = Simulation::CHALLENGE_AGAINST_ANY_WALL;
+    static constexpr unsigned touchWallChallenge = Simulation::CHALLENGE_TOUCH_ANY_WALL;
+    static constexpr unsigned migrateChallenge = Simulation::CHALLENGE_MIGRATE_DISTANCE;
+    static constexpr unsigned nearBarrierChallenge = Simulation::CHALLENGE_NEAR_BARRIER;
+
+    static std::pair<bool, float> survival(const Simulation &simulation, const Individual &individual,
+                                           unsigned challenge)
+    {
+        return simulation.passedSurvivalCriterion(individual, challenge);
+    }
+
+    static void endStep(Simulation &simulation)
+    {
+        simulation.endOfStep(0, 0, generator(simulation));
+    }
 
     static void resetWorld(Simulation &simulation, const char *config)
     {
@@ -46,33 +64,22 @@ namespace {
 constexpr uint16_t population = 3;
 
 class GenerationFixture {
+    Test::TemporaryDirectory directory{"biosim4-generation-"};
+
 public:
-    GenerationFixture()
+    void resetWorld(unsigned challenge = SimulationGenerationTestAccess::rightHalfChallenge)
     {
-        auto pattern = (std::filesystem::temp_directory_path() / "biosim4-generation-XXXXXX").string();
-        const char *created = mkdtemp(pattern.data());
-        REQUIRE(created != nullptr);
-        directory = created;
-    }
-
-    ~GenerationFixture()
-    {
-        std::error_code error;
-        std::filesystem::remove_all(directory, error);
-    }
-
-    void resetWorld()
-    {
-        const auto config = directory / "generation.ini";
+        const auto config = directory.path() / "generation.ini";
         std::ofstream settings(config);
         settings << "sizeX = 12\n"
                  << "sizeY = 8\n"
                  << "population = " << population << '\n'
                  << "signalLayers = 2\n"
+                 << "saveVideo = false\n"
                  << "numThreads = 1\n"
                  << "deterministic = true\n"
                  << "RNGSeed = 12345\n"
-                 << "challenge = " << SimulationGenerationTestAccess::rightHalfChallenge << '\n'
+                 << "challenge = " << challenge << '\n'
                  << "barrierType = " << GridBuilder::vertical_bar << '\n'
                  << "genomeInitialLengthMin = 4\n"
                  << "genomeInitialLengthMax = 4\n"
@@ -82,18 +89,18 @@ public:
                  << "pointMutationRate = 0\n"
                  << "sexualReproduction = false\n"
                  << "chooseParentsByFitness = false\n"
-                 << "logDir = " << directory.string() << '\n';
+                 << "logDir = " << directory.path().string() << '\n';
         settings.close();
         REQUIRE(settings.good());
 
-        SimulationGenerationTestAccess::resetWorld(simulation, config.c_str());
+        SimulationGenerationTestAccess::resetWorld(simulation, config.string().c_str());
         REQUIRE(params.population == population);
-        REQUIRE(params.logDir == directory.string());
+        REQUIRE(params.logDir == directory.path().string());
     }
 
     std::filesystem::path epochLog() const
     {
-        return directory / "epoch-log.txt";
+        return directory.path() / "epoch-log.txt";
     }
 
     SimulationPresentation presentation;
@@ -102,9 +109,6 @@ public:
     People &people = SimulationGenerationTestAccess::people(simulation);
     Signals &signals = SimulationGenerationTestAccess::signals(simulation);
     const Params &params = SimulationGenerationTestAccess::params(simulation);
-
-private:
-    std::filesystem::path directory;
 };
 
 } // namespace
@@ -313,6 +317,120 @@ TEST_CASE_METHOD(GenerationFixture, "Spawn headings use the builder's seeded gen
     CHECK(first.lastMoveDir != Compass::CENTER);
     CHECK(second.lastMoveDir == first.lastMoveDir);
     CHECK(simulationGenerator() == expectedGenerator());
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Circle survival includes its radius and grades distance from the center",
+                 "[Generation][Survival]")
+{
+    resetWorld();
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {4, 2};
+    auto [inside, weight] = SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::circleChallenge);
+    CHECK(inside);
+    CHECK(weight == Catch::Approx(2.0 / 3.0));
+
+    individual.loc = {6, 2};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::circleChallenge) == std::make_pair(true, 0.0f));
+
+    individual.loc = {7, 2};
+    CHECK_FALSE(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::circleChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Weighted center survival accepts the center and excludes dead individuals",
+                 "[Generation][Survival]")
+{
+    resetWorld();
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {6, 4};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::weightedCenterChallenge) == std::make_pair(true, 1.0f));
+
+    individual.loc = {8, 4};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::weightedCenterChallenge) == std::make_pair(true, 0.5f));
+
+    individual.alive = false;
+    CHECK_FALSE(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::weightedCenterChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Against-wall survival recognizes every edge of the rectangular arena",
+                 "[Generation][Survival]")
+{
+    resetWorld();
+    auto &individual = people[1];
+    individual.alive = true;
+    const std::array<Coord, 4> edges{{{0, 3}, {11, 3}, {5, 0}, {5, 7}}};
+
+    for (Coord edge : edges) {
+        individual.loc = edge;
+        CHECK(SimulationGenerationTestAccess::survival(
+            simulation, individual, SimulationGenerationTestAccess::againstWallChallenge).first);
+    }
+    individual.loc = {5, 3};
+    CHECK_FALSE(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::againstWallChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Touch-wall survival remembers a wall hit after the agent leaves it",
+                 "[Generation][Survival]")
+{
+    resetWorld(SimulationGenerationTestAccess::touchWallChallenge);
+    for (uint16_t index = 1; index <= params.population; ++index) {
+        people[index].loc = {5, 3};
+        people[index].challengeBits = 0;
+    }
+    auto &individual = people[1];
+    individual.alive = true;
+    CHECK_FALSE(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::touchWallChallenge).first);
+
+    individual.loc = {5, 7};
+    SimulationGenerationTestAccess::endStep(simulation);
+    individual.loc = {5, 6};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::touchWallChallenge).first);
+    CHECK(people[2].challengeBits == 0);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Barrier survival uses the nearest center on the grid",
+                 "[Generation][Survival]")
+{
+    resetWorld();
+    grid.zeroFill();
+    REQUIRE(grid.addBarrierCenter({0, 0}));
+    REQUIRE(grid.addBarrierCenter({8, 2}));
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {5, 2};
+
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::nearBarrierChallenge) == std::make_pair(true, 0.5f));
+
+    individual.loc = {0, 7};
+    CHECK_FALSE(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::nearBarrierChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Migration survival scales distance from birth by the longer world dimension",
+                 "[Generation][Survival]")
+{
+    resetWorld();
+    auto genome = std::make_shared<Genome>();
+    genome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
+    auto &individual = people[1];
+    individual.initialize(1, {4, 2}, genome, Dir{Compass::N}, 4, 4);
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::migrateChallenge) == std::make_pair(true, 0.0f));
+
+    individual.loc = {4, 5};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::migrateChallenge) == std::make_pair(true, 0.25f));
 }
 
 } // namespace BS

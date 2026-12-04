@@ -17,7 +17,7 @@ namespace BS {
     {
         index = index_;
         loc = loc_;
-        //birthLoc = loc_;
+        birthLoc = loc_;
 
         age = 0;
         oscPeriod = 34; // ToDo !!! define a constant

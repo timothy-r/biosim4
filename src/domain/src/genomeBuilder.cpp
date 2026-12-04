@@ -152,15 +152,11 @@ namespace BS
     void GenomeBuilder::cropLength(std::shared_ptr<Genome> genome, unsigned length)
     {
         if (genome->size() > length && length > 0) {
+            const auto genesToRemove = genome->size() - length;
             if (randomUint() / (float)RANDOM_UINT_MAX < 0.5) {
-                // trim front
-                unsigned numberElementsToTrim = genome->size() - length;
-                genome->erase(length);
-                // genome.erase(genome.begin(), genome.begin() + numberElementsToTrim);
+                genome->erase(genesToRemove);
             } else {
-                // trim back
-                genome->eraseBack(length);
-                // genome.erase(genome.end() - (genome.size() - length), genome.end());
+                genome->eraseBack(genesToRemove);
             }
         }
     }

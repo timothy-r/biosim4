@@ -83,4 +83,14 @@ TEST_CASE("TestDirAsNormalizedPolar","[Dir]") {
 
 }
 
+
+TEST_CASE("Rotating an arbitrary compass heading through a full turn preserves it", "[Dir]")
+{
+    const Dir direction{Compass::SW};
+    CHECK(direction.rotate(8) == direction);
+    CHECK(direction.rotate(-8) == direction);
+    CHECK(direction.rotate90DegCW().rotate90DegCCW() == direction);
+    CHECK(direction.rotate180Deg() == Compass::NE);
+}
+
 } // namespace BS

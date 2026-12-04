@@ -25,6 +25,7 @@ set(
     
     test_generation.cpp
     ../src/application/test/test_application.cpp
+    ../src/presentation/test/test_presentation.cpp
 
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
@@ -34,6 +35,7 @@ set(
     ../src/domain/test/test_genomeBuilder.cpp
     ../src/domain/test/test_genome.cpp
     ../src/domain/test/test_individual.cpp
+    ../src/domain/test/test_individualSensorContext.cpp
     ../src/domain/test/test_individualBuilder.cpp
     ../src/domain/test/test_people.cpp
     ../src/domain/test/test_signals.cpp
@@ -58,6 +60,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(${exe_name} ${sources})
+target_include_directories(${exe_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(${exe_name} PRIVATE biosim4_presentation Catch2::Catch2WithMain)
 
 install(TARGETS ${exe_name} DESTINATION bin)

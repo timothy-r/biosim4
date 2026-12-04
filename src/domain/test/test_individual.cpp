@@ -188,4 +188,19 @@ namespace BS {
         }
     }
 
+    TEST_CASE("Migration distance is measured from birth and resets on respawn", "[Individual]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_X, 8192});
+        Individual individual;
+        individual.initialize(1, {5, 4}, genome, Dir{Compass::N}, 4, 4);
+        CHECK(individual.distanceMoved() == 0.0f);
+
+        individual.loc = {8, 8};
+        CHECK(individual.distanceMoved() == 5.0f);
+
+        individual.initialize(1, {3, 7}, genome, Dir{Compass::W}, 4, 4);
+        CHECK(individual.distanceMoved() == 0.0f);
+    }
+
 } // namespace BS

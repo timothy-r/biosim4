@@ -7,9 +7,9 @@
 // #include "common/basicTypes.h"   // types Dir, Coord, Polar and their values
 #include "params.h"       // params from the config file plus some extra stuff
 #include "domain/include/individual.h"        // data structure for an individual
-#include "common/include/grid.h"         // the 2D world where the peeps live
+#include "common/include/grid.h"         // the 2D world where the people live
 #include "signals.h"      // a 2D array of pheromones that overlay the world grid
-#include "peeps.h"        // the 2D world where the peeps live
+#include "domain/include/people.h"        // the 2D world where the people live
 #include "random.h"
 
 namespace BS {
@@ -42,7 +42,7 @@ extern ParamManager paramManager; // manages simulator params from the config fi
 extern const Params &p; // read-only simulator config params
 extern Grid grid;  // 2D arena where the individuals live
 extern Signals signals;  // pheromone layers
-extern Peeps peeps;   // container of all the individuals
+extern People people;   // container of all the individuals
 extern void simulator(int argc, char **argv);
 
 } // end namespace BS

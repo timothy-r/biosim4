@@ -1,22 +1,22 @@
-// peeps.cpp
+// people.cpp
 // Manages a container of individual agents of type Individual and their
 // locations in the grid container
 
-#include <iostream>
+#include "../include/people.h"
+#include "../../common/include/grid.h"
+
 #include <cassert>
-#include <numeric>
 #include <utility>
-#include "simulator.h"
 
 namespace BS {
 
 
-Peeps::Peeps()
+People::People(Grid &grid) : grid{grid}
 {
 }
 
 
-void Peeps::init(unsigned population)
+void People::init(unsigned population)
 {
     // Index 0 is reserved, so add one:
     individuals.resize(population + 1);
@@ -28,7 +28,7 @@ void Peeps::init(unsigned population)
 // drainDeathQueue() is called. It's ok if the same agent gets
 // queued for death multiple times. It does not make sense to
 // call this function for agents already dead.
-void Peeps::queueForDeath(const Individual &indiv)
+void People::queueForDeath(const Individual &indiv)
 {
     assert(indiv.alive);
 
@@ -41,10 +41,10 @@ void Peeps::queueForDeath(const Individual &indiv)
 
 // Called in single-thread mode at end of sim step. This executes all the
 // queued deaths, removing the dead agents from the grid.
-void Peeps::drainDeathQueue()
+void People::drainDeathQueue()
 {
     for (uint16_t index : deathQueue) {
-        auto & indiv = peeps[index];
+        auto & indiv = individuals[index];
         grid.set(indiv.loc, 0);
         indiv.alive = false;
     }
@@ -56,7 +56,7 @@ void Peeps::drainDeathQueue()
 // of sim step when drainMoveQueue() is called. Should only be called
 // for living agents. It's ok if multiple agents are queued to move
 // to the same location; only the first one will actually get moved.
-void Peeps::queueForMove(const Individual &indiv, Coord newLoc)
+void People::queueForMove(const Individual &indiv, Coord newLoc)
 {
     assert(indiv.alive);
 
@@ -73,10 +73,10 @@ void Peeps::queueForMove(const Individual &indiv, Coord newLoc)
 // but this function can move an individual any arbitrary distance. It is
 // possible that an agent queued for movement was recently killed when the
 // death queue was drained, so we'll ignore already-dead agents.
-void Peeps::drainMoveQueue()
+void People::drainMoveQueue()
 {
     for (auto& moveRecord : moveQueue) {
-        auto & indiv = peeps[moveRecord.first];
+        auto & indiv = individuals[moveRecord.first];
         if (indiv.alive) {
             Coord newLoc = moveRecord.second;
             Dir moveDir = (newLoc - indiv.loc).asDir();
@@ -89,6 +89,35 @@ void Peeps::drainMoveQueue()
         }
     }
     moveQueue.clear();
+}
+
+unsigned People::deathQueueSize() const
+{
+    return deathQueue.size();
+}
+
+
+Individual &People::getIndividual(Coord loc)
+{
+    return individuals[grid.at(loc)];
+}
+
+
+const Individual &People::getIndividual(Coord loc) const
+{
+    return individuals[grid.at(loc)];
+}
+
+
+Individual &People::operator[](uint16_t index)
+{
+    return individuals[index];
+}
+
+
+const Individual &People::operator[](uint16_t index) const
+{
+    return individuals[index];
 }
 
 } // end namespace BS

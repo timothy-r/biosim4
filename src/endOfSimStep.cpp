@@ -31,13 +31,13 @@ void endOfSimStep(unsigned simStep, unsigned generation)
         int16_t radioactiveX = (simStep < p.stepsPerGeneration / 2) ? 0 : p.sizeX - 1;
 
         for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
-            Individual &indiv = peeps[index];
+            Individual &indiv = people[index];
             if (indiv.alive) {
                 int16_t distanceFromRadioactiveWall = std::abs(indiv.loc.x - radioactiveX);
                 if (distanceFromRadioactiveWall < p.sizeX / 2) {
                     float chanceOfDeath = 1.0 / distanceFromRadioactiveWall;
                     if (randomUint() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
-                        peeps.queueForDeath(indiv);
+                        people.queueForDeath(indiv);
                     }
                 }
             }
@@ -48,7 +48,7 @@ void endOfSimStep(unsigned simStep, unsigned generation)
     // At the end of the generation, all those with the flag true will reproduce.
     if (p.challenge == CHALLENGE_TOUCH_ANY_WALL) {
         for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
-            Individual &indiv = peeps[index];
+            Individual &indiv = people[index];
             if (indiv.loc.x == 0 || indiv.loc.x == p.sizeX - 1
              || indiv.loc.y == 0 || indiv.loc.y == p.sizeY - 1) {
                 indiv.challengeBits = true;
@@ -62,7 +62,7 @@ void endOfSimStep(unsigned simStep, unsigned generation)
     if (p.challenge == CHALLENGE_LOCATION_SEQUENCE) {
         float radius = 9.0;
         for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
-            Individual &indiv = peeps[index];
+            Individual &indiv = people[index];
             for (unsigned n = 0; n < grid.getBarrierCenters().size(); ++n) {
                 unsigned bit = 1 << n;
                 if ((indiv.challengeBits & bit) == 0) {
@@ -75,8 +75,8 @@ void endOfSimStep(unsigned simStep, unsigned generation)
         }
     }
 
-    peeps.drainDeathQueue();
-    peeps.drainMoveQueue();
+    people.drainDeathQueue();
+    people.drainMoveQueue();
     signals.fade(0); // takes layerNum  todo!!!
 
     // saveVideoFrameSync() is the synchronous version of saveVideFrame()

@@ -31,7 +31,7 @@ extern void endOfGeneration(unsigned generation);
 RunMode runMode = RunMode::STOP;
 Grid grid;        // The 2D world where the creatures live
 Signals signals;  // A 2D array of pheromones that overlay the world grid
-Peeps peeps;      // The container of all the individuals in the population
+People people{grid};      // The container of all the individuals in the population
 ImageWriter imageWriter; // This is for generating the movies
 
 // The paramManager maintains a private copy of the parameter values, and a copy
@@ -57,7 +57,7 @@ accessibility are:
     grid - read-only
     signals - (pheromones) read-write for the location where our agent lives
         using signals.increment(), read-only for other locations
-    peeps - for other individuals, we can only read their index and genome.
+    people - for other individuals, we can only read their index and genome.
         We have read-write access to our individual through the indiv argument.
 
 The other important variables are:
@@ -75,7 +75,7 @@ void simStepOneIndiv(Individual &indiv, unsigned simStep)
         [](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
         [](const std::shared_ptr<Genome> &genome, Coord loc) {
             if (grid.isInBounds(loc) && grid.isOccupiedAt(loc)) {
-                const Individual &neighbor = peeps.getIndiv(loc);
+                const Individual &neighbor = people.getIndividual(loc);
                 if (neighbor.alive) {
                     return genomeSimilarity(genome, neighbor.genome);
                 }
@@ -109,7 +109,7 @@ then keeps them updated as the config file (biosim4.ini) changes.
 The main simulator-wide data structures are:
     grid - where the agents live (identified by their non-zero index). 0 means empty.
     signals - multiple layers overlay the grid, hold pheromones
-    peeps - an indexed set of agents of type Individual; indexes start at 1
+    people - an indexed set of agents of type Individual; indexes start at 1
 
 The important simulator-wide variables are:
     generation - starts at 0, then increments every time the agents die and reproduce.
@@ -138,9 +138,9 @@ void simulator(int argc, char **argv)
 
     // Allocate container space. Once allocated, these container elements
     // will be reused in each new generation.
-    grid.init(p.signalLayers, p.sizeX, p.sizeY); // the land on which the peeps live
+    grid.init(p.signalLayers, p.sizeX, p.sizeY); // the land on which the people live
     signals.init(p.signalLayers, p.sizeX, p.sizeY);  // where the pheromones waft
-    peeps.init(p.population); // the peeps themselves
+    people.init(p.population); // the people themselves
 
     // If imageWriter is to be run in its own thread, start it here:
     //std::thread t(&ImageWriter::saveFrameThread, &imageWriter);
@@ -169,8 +169,8 @@ void simulator(int argc, char **argv)
                 // multithreaded loop: index 0 is reserved, start at 1
                 #pragma omp for schedule(auto)
                 for (unsigned indivIndex = 1; indivIndex <= p.population; ++indivIndex) {
-                    if (peeps[indivIndex].alive) {
-                        simStepOneIndiv(peeps[indivIndex], simStep);
+                    if (people[indivIndex].alive) {
+                        simStepOneIndiv(people[indivIndex], simStep);
                     }
                 }
 
@@ -178,7 +178,7 @@ void simulator(int argc, char **argv)
                 // updates signal layers (pheromone), etc.
                 #pragma omp single
                 {
-                    murderCount += peeps.deathQueueSize();
+                    murderCount += people.deathQueueSize();
                     endOfSimStep(simStep, generation);
                 }
             }

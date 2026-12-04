@@ -1,21 +1,19 @@
-#ifndef PEEPS_H_INCLUDED
-#define PEEPS_H_INCLUDED
+#ifndef PEOPLE_H_INCLUDED
+#define PEOPLE_H_INCLUDED
 
 #include <cstdint>
+#include <utility>
 #include <vector>
-#include "common/include/coord.h"
-#include "common/include/grid.h"  
-#include "params.h"
-#include "domain/include/individual.h"
+#include "../../common/include/coord.h"
+#include "individual.h"
 
 namespace BS {
 
-struct Individual;
-extern class Grid grid;
+class Grid;
 
 // This class keeps track of alive and dead Individual's and where they
 // are in the Grid.
-// Peeps allows spawning a live Individual at a random or specific location
+// People allows spawning a live Individual at a random or specific location
 // in the grid, moving Individual's from one grid location to another, and
 // killing any Individual.
 // All the Individual instances, living and dead, are stored in the private
@@ -28,22 +26,23 @@ extern class Grid grid;
 // reserved, i.e., .individuals[0] is not a valid individual.
 // This class does not manage properties inside Individual except for the
 // Individual's location in the grid and its aliveness.
-class Peeps {
+class People {
 public:
-    Peeps(); // makes zero individuals
+    explicit People(Grid &grid);
     void init(unsigned population);
     void queueForDeath(const Individual &);
     void drainDeathQueue();
     void queueForMove(const Individual &, Coord newLoc);
     void drainMoveQueue();
-    unsigned deathQueueSize() const { return deathQueue.size(); }
-    // getIndiv() does no error checking -- check first that loc is occupied
-    Individual & getIndiv(Coord loc) { return individuals[grid.at(loc)]; }
-    const Individual & getIndiv(Coord loc) const { return individuals[grid.at(loc)]; }
+    unsigned deathQueueSize() const;
+    // getIndividual() does no error checking -- check first that loc is occupied
+    Individual &getIndividual(Coord loc);
+    const Individual &getIndividual(Coord loc) const;
     // Direct access:
-    Individual & operator[](uint16_t index) { return individuals[index]; }
-    Individual const & operator[](uint16_t index) const { return individuals[index]; }
+    Individual &operator[](uint16_t index);
+    const Individual &operator[](uint16_t index) const;
 private:
+    Grid &grid;
     std::vector<Individual> individuals; // Index value 0 is reserved
     std::vector<uint16_t> deathQueue;
     std::vector<std::pair<uint16_t, Coord>> moveQueue;
@@ -51,4 +50,4 @@ private:
 
 } // end namespace BS
 
-#endif // PEEPS_H_INCLUDED
+#endif // PEOPLE_H_INCLUDED

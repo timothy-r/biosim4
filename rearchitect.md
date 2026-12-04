@@ -52,20 +52,20 @@
         * convert to a class
         * create an IndividualBuilder class
         * move feedForward method to individual.cpp
-        * Individual::getSensor method to Peeps class?
+        * Individual::getSensor method to People class?
         * Individual::createWiringFromGenome - move to a builder / factory?
         * move Individual::feedForward to be a NeuralNet class method?
 
-    * Peeps - rename to Population?
+    * People
         * make into a wrapper around grid, pass grid instance to constructor
         * change
         if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Individual &indiv2 = peeps.getIndiv(otherLoc);
+                Individual &indiv2 = people.getIndividual(otherLoc);
         }
 
         * to
-            if peeps.hasIndiv(loc){
-                Individual &indiv2 = peeps.getIndiv(loc);
+            if people.hasIndiv(loc){
+                Individual &indiv2 = people.getIndividual(loc);
             }
         
     * Gene 
@@ -127,21 +127,21 @@
 
 * move genomeSimilarity to Gene - remove the global p
 
-* move geneticDiversity to peeps 
+* move geneticDiversity to people
 
 # genome.cpp contains global procedural functions to operate on the Genome
 * make Genome into a class with this methods
 
-# Peeps & Grid
+# People & Grid
 
-* think about how Peeps interacts with Grid and Individual
+* think about how People interacts with Grid and Individual
 * also how an Individual behaviour is a combination of its position on the grid, its neural network & the pheremones, Individual uses global Grid instance, should it have a reference?
 
 * grid is used directly to understand the game area
 
-* spawnNewGeneration should be a Peeps method? or a builder class method?
+* spawnNewGeneration should be a People method? or a builder class method?
 
-* Peeps::drainMoveQueue
+* People::drainMoveQueue
 
 
 * rewrite 'Individual move' as a Grid method? moving individuals must then be declared as a responsibility of Grid

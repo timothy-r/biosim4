@@ -25,7 +25,7 @@ bool prob2bool(float factor)
 // This takes a probability from 0.0..1.0 and adjusts it according to an
 // exponential curve. The steepness of the curve is determined by the K factor
 // which is a small positive integer. This tends to reduce the activity level
-// a bit (makes the peeps less reactive and jittery).
+// a bit (makes the people less reactive and jittery).
 float responseCurve(float r)
 {
     const float k = p.responsivenessCurveKFactor;
@@ -49,7 +49,7 @@ getting executed.
 For the various possible action neurons, if they are driven by a sufficiently
 strong level, we do this:
 
-    MOVE_* actions- queue our agent for deferred movement with peeps.queueForMove(); the
+    MOVE_* actions- queue our agent for deferred movement with people.queueForMove(); the
          queue will be executed at the end of the multithreaded loop in a single thread.
     SET_RESPONSIVENESS action - immediately change indiv.responsiveness to the action
          level scaled to 0.0..1.0 (because we have exclusive access to this member in
@@ -59,7 +59,7 @@ strong level, we do this:
     EMIT_SIGNALn action(s) - immediately increment the signal level at our agent's
          location using signals.increment() (using a thread-safe call)
     KILL_FORWARD action - queue the other agent for deferred death with
-         peeps.queueForDeath()
+         people.queueForDeath()
 
 The deferred movement and death queues will be emptied by the caller at the end of the
 simulator step by endOfSimStep() in a single thread after all individuals have been
@@ -134,9 +134,9 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
         if (level > killThreshold && prob2bool((level - ACTION_MIN) / ACTION_RANGE)) {
             Coord otherLoc = indiv.loc + indiv.lastMoveDir;
             if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Individual &indiv2 = peeps.getIndiv(otherLoc);
+                Individual &indiv2 = people.getIndividual(otherLoc);
                 assert((indiv.loc - indiv2.loc).length() == 1);
-                peeps.queueForDeath(indiv2);
+                people.queueForDeath(indiv2);
             }
         }
     }
@@ -230,7 +230,7 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
     // Move there if it's a valid location
     Coord newLoc = indiv.loc + movementOffset;
     if (grid.isInBounds(newLoc) && grid.isEmptyAt(newLoc)) {
-        peeps.queueForMove(indiv, newLoc);
+        people.queueForMove(indiv, newLoc);
     }
 }
 

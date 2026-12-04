@@ -46,13 +46,13 @@ invoked, it will read parameters from a config file named biosim4.ini by default
 config file can be specified on the command line.
 
 The simulator will then configure a 2D arena where the creatures live. Class Grid (see grid.h and grid.cpp)
-contains a 2D array of 16-bit indexes, where each nonzero index refers to a specific individual in class Peeps (see below).
+contains a 2D array of 16-bit indexes, where each nonzero index refers to a specific individual in class People (see below).
 Zero values in Grid indicate empty locations. Class Grid does not know anything else about the world; it only
 stores indexes to represent who lives where.
 
-The population of creatures is stored in class Peeps (see peeps.h and peeps.cpp). Class Peeps contains
+The population of creatures is stored in class People (see people.h and people.cpp). Class People contains
 all the individuals in the simulation, stored as instances of struct Indiv in a std::vector container.
-The indexes in class Grid are indexes into the vector of individuals in class Peeps. Class Peeps keeps a
+The indexes in class Grid are indexes into the vector of individuals in class People. Class People keeps a
 container of struct Indiv, but otherwise does not know anything about the internal workings of individuals.
 
 Each individual is represented by an instance of class Individual (see individual.h and individual.cpp). The class

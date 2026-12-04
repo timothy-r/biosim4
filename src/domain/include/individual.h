@@ -17,7 +17,7 @@
 
 namespace BS {
 
-// Also see class Peeps.
+// Also see class People.
 
 constexpr float initialNeuronOutput() { return 0.5; }
 
@@ -28,7 +28,7 @@ class Individual {
     public:
 
         bool alive;
-        uint16_t index; // index into peeps[] container
+        uint16_t index; // index into people[] container
         Coord loc;   // refers to a location in grid[][]
 
         unsigned age;

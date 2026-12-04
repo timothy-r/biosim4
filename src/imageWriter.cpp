@@ -116,7 +116,7 @@ bool ImageWriter::saveVideoFrame(unsigned simStep, unsigned generation)
     if (!busy) {
         busy = true;
         // queue job for saveFrameThread()
-        // We cache a local copy of data from params, grid, and peeps because
+        // We cache a local copy of data from params, grid, and people because
         // those objects will change by the main thread at the same time our
         // saveFrameThread() is using it to output a video frame.
         data.simStep = simStep;
@@ -127,7 +127,7 @@ bool ImageWriter::saveVideoFrame(unsigned simStep, unsigned generation)
         data.signalLayers.clear();
         //todo!!!
         for (uint16_t index = 1; index <= p.population; ++index) {
-            const Individual &indiv = peeps[index];
+            const Individual &indiv = people[index];
             if (indiv.alive) {
                 data.indivLocs.push_back(indiv.loc);
                 data.indivColors.push_back(indiv.genome->color());
@@ -157,7 +157,7 @@ bool ImageWriter::saveVideoFrame(unsigned simStep, unsigned generation)
 // Synchronous version, always returns true
 bool ImageWriter::saveVideoFrameSync(unsigned simStep, unsigned generation)
 {
-    // We cache a local copy of data from params, grid, and peeps because
+    // We cache a local copy of data from params, grid, and people because
     // those objects will change by the main thread at the same time our
     // saveFrameThread() is using it to output a video frame.
     data.simStep = simStep;
@@ -168,7 +168,7 @@ bool ImageWriter::saveVideoFrameSync(unsigned simStep, unsigned generation)
     data.signalLayers.clear();
     //todo!!!
     for (uint16_t index = 1; index <= p.population; ++index) {
-        const Individual &indiv = peeps[index];
+        const Individual &indiv = people[index];
         if (indiv.alive) {
             data.indivLocs.push_back(indiv.loc);
             data.indivColors.push_back(indiv.genome->color());
@@ -218,7 +218,7 @@ void ImageWriter::abort()
 
 
 // Runs in a thread; wakes up when there's a video frame to generate.
-// When this wakes up, local copies of Params and Peeps will have been
+// When this wakes up, local copies of Params and People will have been
 // cached for us to use.
 void ImageWriter::saveFrameThread()
 {

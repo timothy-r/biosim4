@@ -39,7 +39,7 @@ float geneticDiversity()
     while (count > 0) {
         unsigned index0 = randomUint(1, p.population - 1); // skip first and last elements
         unsigned index1 = index0 + 1;
-        similaritySum += genomeSimilarity(peeps[index0].genome, peeps[index1].genome);
+        similaritySum += genomeSimilarity(people[index0].genome, people[index1].genome);
         --count;
         ++numSamples;
     }

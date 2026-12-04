@@ -8,4 +8,7 @@ set (
 
 FILE(GLOB sources ./src/*.cpp)
 
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+
 add_library(${lib_name} ${sources})
+target_link_libraries(${lib_name} PUBLIC biosim4_common PRIVATE OpenMP::OpenMP_CXX)

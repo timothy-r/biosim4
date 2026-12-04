@@ -17,9 +17,9 @@ namespace BS {
 extern std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned challenge);
 // Coord findEmptyLocation(Grid grid);
 
-// Requires that the grid, signals, and peeps containers have been allocated.
+// Requires that the grid, signals, and people containers have been allocated.
 // This will erase the grid and signal layers, then create a new population in
-// the peeps container at random locations with random genomes.
+// the people container at random locations with random genomes.
 void initializeGeneration0()
 {
     // The grid has already been allocated, just clear and reuse it
@@ -46,13 +46,13 @@ void initializeGeneration0()
         randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
     );
 
-    // Spawn the population. The peeps container has already been allocated,
+    // Spawn the population. The people container has already been allocated,
     // just clear and reuse it
     for (uint16_t index = 1; index <= p.population; ++index) {
         
-        individualBuilder.initIndividual(peeps[index], index);
+        individualBuilder.initIndividual(people[index], index);
 
-        // peeps[index].initialize(
+        // people[index].initialize(
         //     index, 
         //     findEmptyLocation(grid), 
         //     genomeBuilder.makeRandomGenome(),
@@ -77,14 +77,14 @@ void initializeGeneration0()
 
 // Requires a container with one or more parent genomes to choose from.
 // Called from spawnNewGeneration(). This requires that the grid, signals, and
-// peeps containers have been allocated. This will erase the grid and signal
-// layers, then create a new population in the peeps container with random
+// people containers have been allocated. This will erase the grid and signal
+// layers, then create a new population in the people container with random
 // locations and genomes derived from the container of parent genomes.
 void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes, unsigned generation)
 {
     // extern Genome generateChildGenome(const std::vector<Genome> &parentGenomes);
 
-    // The grid, signals, and peeps containers have already been allocated, just
+    // The grid, signals, and people containers have already been allocated, just
     // clear them if needed and reuse the elements
     grid.zeroFill();
 
@@ -106,12 +106,12 @@ void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentG
         randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
     );
 
-    // Spawn the population. This overwrites all the elements of peeps[]
+    // Spawn the population. This overwrites all the elements of people[]
     for (uint16_t index = 1; index <= p.population; ++index) {
 
-        individualBuilder.reinitIndividual(peeps[index], index, parentGenomes);
+        individualBuilder.reinitIndividual(people[index], index, parentGenomes);
 
-        // peeps[index].initialize(
+        // people[index].initialize(
         //     index, 
         //     findEmptyLocation(grid), 
         //     genomeBuilder.generateChildGenome(parentGenomes),
@@ -150,12 +150,12 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
         // First, make a list of all the individuals who will become parents; save
         // their scores for later sorting. Indexes start at 1.
         for (uint16_t index = 1; index <= p.population; ++index) {
-            std::pair<bool, float> passed = passedSurvivalCriterion(peeps[index], p.challenge);
+            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], p.challenge);
             // Save the parent genome if it results in valid neural connections
             // ToDo: if the parents no longer need their genome record, we could
             // possibly do a move here instead of copy, although it's doubtful that
             // the optimization would be noticeable.
-            if (passed.first && !peeps[index].nnet.connections.empty()) {
+            if (passed.first && !people[index].nnet.connections.empty()) {
                 parents.push_back( { index, passed.second } );
             }
         }
@@ -170,13 +170,13 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
 
         for (uint16_t index = 1; index <= p.population; ++index) {
             // This the test for the spawning area:
-            std::pair<bool, float> passed = passedSurvivalCriterion(peeps[index], CHALLENGE_ALTRUISM);
-            if (passed.first && !peeps[index].nnet.connections.empty()) {
+            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], CHALLENGE_ALTRUISM);
+            if (passed.first && !people[index].nnet.connections.empty()) {
                 parents.push_back( { index, passed.second } );
             } else {
                 // This is the test for the sacrificial area:
-                passed = passedSurvivalCriterion(peeps[index], CHALLENGE_ALTRUISM_SACRIFICE);
-                if (passed.first && !peeps[index].nnet.connections.empty()) {
+                passed = passedSurvivalCriterion(people[index], CHALLENGE_ALTRUISM_SACRIFICE);
+                if (passed.first && !people[index].nnet.connections.empty()) {
                     if (considerKinship) {
                         sacrificesIndexes.push_back(index);
                     } else {
@@ -201,8 +201,8 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
                         unsigned startIndex = randomUint(0, parents.size() - 1);
                         for (unsigned count = 0; count < parents.size(); ++count) {
                             const std::pair<uint16_t, float> &possibleParent = parents[(startIndex + count) % parents.size()];
-                            const std::shared_ptr<Genome> g1 = peeps[sacrificedIndex].genome;
-                            const std::shared_ptr<Genome> g2 = peeps[possibleParent.first].genome;
+                            const std::shared_ptr<Genome> g1 = people[sacrificedIndex].genome;
+                            const std::shared_ptr<Genome> g2 = people[possibleParent.first].genome;
                             float similarity = genomeSimilarity(g1, g2);
                             if (similarity >= threshold) {
                                 survivingKin.push_back(possibleParent);
@@ -237,7 +237,7 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
     // scores if the parents[] container was sorted by score
     parentGenomes.reserve(parents.size());
     for (const std::pair<uint16_t, float> &parent : parents) {
-        parentGenomes.push_back(peeps[parent.first].genome);
+        parentGenomes.push_back(people[parent.first].genome);
     }
 
     std::cout << "Gen " << generation << ", " << parentGenomes.size() << " survivors" << std::endl;

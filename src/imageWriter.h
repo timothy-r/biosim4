@@ -10,7 +10,7 @@
 #include <thread>
 #include "domain/include/individual.h"
 #include "params.h"
-#include "peeps.h"
+#include "domain/include/people.h"
 
 namespace BS {
 

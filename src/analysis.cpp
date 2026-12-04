@@ -260,7 +260,7 @@ float averageGenomeLength()
     unsigned long sum = 0;
 
     while (count-- > 0) {
-        sum += peeps[randomUint(1, p.population)].genome->size();
+        sum += people[randomUint(1, p.population)].genome->size();
         ++numberSamples;
     }
     return sum / numberSamples;
@@ -322,8 +322,8 @@ void displaySensorActionReferenceCounts()
     std::vector<unsigned> actionCounts(Action::NUM_ACTIONS, 0);
 
     for (unsigned index = 1; index <= p.population; ++index) {
-        if (peeps[index].alive) {
-            const Individual &indiv = peeps[index];
+        if (people[index].alive) {
+            const Individual &indiv = people[index];
             for (const Gene &gene : indiv.nnet.connections) {
                 if (gene.sourceType == SENSOR) {
                     assert(gene.sourceNum < Sensor::NUM_SENSES);
@@ -356,13 +356,13 @@ void displaySampleGenomes(unsigned count)
 {
     unsigned index = 1; // indexes start at 1
     for (index = 1; count > 0 && index <= p.population; ++index) {
-        if (peeps[index].alive) {
+        if (people[index].alive) {
             std::cout << "---------------------------\nIndividual ID " << index << std::endl;
-            peeps[index].printGenome();
+            people[index].printGenome();
             std::cout << std::endl;
 
-            //peeps[index].printNeuralNet();
-            peeps[index].printIGraphEdgeList();
+            //people[index].printNeuralNet();
+            people[index].printIGraphEdgeList();
 
 
             std::cout << "---------------------------" << std::endl;

@@ -16,7 +16,7 @@ namespace BS {
 
     // Grid is a somewhat dumb 2D container of unsigned 16-bit values.
     // Grid understands that the elements are either EMPTY, BARRIER, or
-    // otherwise an index value into the peeps container.
+    // otherwise an index value into the people container.
     // The elements are allocated and cleared to EMPTY in the ctor.
     // Prefer .at() and .set() for random element access. Or use Grid[x][y]
     // for direct access where the y index is the inner loop.

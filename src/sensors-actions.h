@@ -32,7 +32,7 @@ constexpr float ACTION_RANGE = ACTION_MAX - ACTION_MIN;
 // If new items are added to this enum, also update the name functions
 // in analysis.cpp.
 // I means data about the individual, mainly stored in Individual
-// W means data about the environment, mainly stored in Peeps or Grid
+// W means data about the environment, mainly stored in People or Grid
 enum Sensor {
     LOC_X,             // I distance from left edge
     LOC_Y,             // I distance from bottom
@@ -64,7 +64,7 @@ enum Sensor {
 // If new items are added to this enum, also update the name functions
 // in analysis.cpp.
 // I means the action affects the individual internally (Individual)
-// W means the action also affects the environment (Peeps or Grid)
+// W means the action also affects the environment (People or Grid)
 enum Action {
     MOVE_X,                   // W +- X component of movement
     MOVE_Y,                   // W +- Y component of movement

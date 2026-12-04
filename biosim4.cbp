@@ -67,8 +67,8 @@
 		<Unit filename="src/main.cpp" />
 		<Unit filename="src/params.cpp" />
 		<Unit filename="src/params.h" />
-		<Unit filename="src/peeps.cpp" />
-		<Unit filename="src/peeps.h" />
+		<Unit filename="src/domain/src/people.cpp" />
+		<Unit filename="src/domain/include/people.h" />
 		<Unit filename="src/random.cpp" />
 		<Unit filename="src/random.h" />
 		<Unit filename="src/sensors-actions.h" />

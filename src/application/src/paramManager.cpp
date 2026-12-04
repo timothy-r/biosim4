@@ -1,6 +1,7 @@
 #include "../include/paramManager.h"
 #include "configFileReader.h"
 #include "../../common/include/grid.h"
+#include "../../domain/include/challenge.h"
 #include "../../domain/include/people.h"
 
 #include <algorithm>
@@ -315,12 +316,6 @@ ParamManager::ScheduledSettings ParamManager::applyConfigFile(unsigned generatio
 
 namespace {
 
-bool isSupportedChallenge(unsigned challenge)
-{
-    // The survival rules use IDs 0 through 18, plus 40 for unweighted center survival.
-    return challenge <= 18 || challenge == 40;
-}
-
 bool usesHamming(GenomeComparisonMethod method)
 {
     return method == GenomeComparisonMethod::HammingBits || method == GenomeComparisonMethod::HammingBytes;
@@ -369,7 +364,7 @@ auto startupSettings(Params &params)
 
 void ParamManager::checkParameters() const
 {
-    if (!isSupportedChallenge(privParams.challenge)) {
+    if (!Challenge::fromId(privParams.challenge)) {
         throw std::invalid_argument("Unsupported challenge " + std::to_string(privParams.challenge) + ".");
     }
     if (privParams.signalLayers == 0) {
@@ -396,7 +391,7 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
         std::cerr << "Ignoring changes to startup-only world or genome settings.\n";
     }
 
-    if (!isSupportedChallenge(privParams.challenge)) {
+    if (!Challenge::fromId(privParams.challenge)) {
         std::cerr << "Ignoring unsupported challenge " << privParams.challenge
                   << "; continuing with challenge " << previous.challenge << ".\n";
         privParams.challenge = previous.challenge;

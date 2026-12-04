@@ -27,6 +27,7 @@ set(
     ../src/application/test/test_application.cpp
     ../src/presentation/test/test_presentation.cpp
 
+    ../src/domain/test/test_challenge.cpp
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
     ../src/domain/test/test_connectionList.cpp

@@ -10,7 +10,6 @@
 
 #include <iostream>
 #include <chrono>
-#include <cassert>
 #include <cmath>
 #include <cstdlib>
 #include <exception>
@@ -19,6 +18,7 @@
 #include <utility>
 #include <algorithm>
 #include <omp.h>
+#include "../../domain/include/challenge.h"
 #include "../../domain/include/executeActions.h"
 #include "../../domain/include/individualSensorContext.h"
 #include "../include/simulation.h"
@@ -105,7 +105,7 @@ mode to take care of several things:
 
 void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
 {
-    if (params.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
+    if (params.challenge == Challenge::RadioactiveWalls) {
         // During the first half of the generation, the west wall is radioactive,
         // where X == 0. In the last half of the generation, the east wall is
         // radioactive, where X = the area width - 1. There's an exponential
@@ -129,7 +129,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
 
     // If the individual is touching any wall, we set its challengeFlag to true.
     // At the end of the generation, all those with the flag true will reproduce.
-    if (params.challenge == CHALLENGE_TOUCH_ANY_WALL) {
+    if (params.challenge == Challenge::TouchAnyWall) {
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
             if (grid.isBorder(indiv.loc)) {
@@ -141,7 +141,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
     // If this challenge is enabled, the individual gets a bit set in their challengeBits
     // member if they are within a specified radius of a barrier center. They have to
     // visit the barriers in sequential order.
-    if (params.challenge == CHALLENGE_LOCATION_SEQUENCE) {
+    if (params.challenge == Challenge::LocationSequence) {
         float radius = 9.0;
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
@@ -213,276 +213,6 @@ void Simulation::buildPopulation(RandomUintGenerator &generator,
 }
 
 
-// Returns true and a score 0.0..1.0 if passed, false if failed
-std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &indiv, unsigned challenge) const
-{
-    if (!indiv.alive) {
-        return { false, 0.0 };
-    }
-
-    const auto sizeX = grid.sizeX();
-    const auto sizeY = grid.sizeY();
-
-    switch(challenge) {
-
-    // Survivors are those inside the circular area defined by
-    // safeCenter and radius
-    case CHALLENGE_CIRCLE:
-        {
-            Coord safeCenter { (int16_t)(sizeX / 4.0), (int16_t)(sizeY / 4.0) };
-            float radius = sizeX / 4.0;
-
-            Coord offset = safeCenter - indiv.loc;
-            float distance = offset.length();
-            return distance <= radius ?
-                  std::pair<bool, float> { true, (radius - distance) / radius }
-                : std::pair<bool, float> { false, 0.0 };
-        }
-
-    // Survivors are all those on the right side of the arena
-    case CHALLENGE_RIGHT_HALF:
-        return indiv.loc.x > sizeX / 2 ?
-              std::pair<bool, float> { true, 1.0 }
-            : std::pair<bool, float> { false, 0.0 };
-
-    // Survivors are all those on the right quarter of the arena
-    case CHALLENGE_RIGHT_QUARTER:
-        return indiv.loc.x > sizeX / 2 + sizeX / 4 ?
-              std::pair<bool, float> { true, 1.0 }
-            : std::pair<bool, float> { false, 0.0 };
-
-    // Survivors are all those on the left eighth of the arena
-    case CHALLENGE_LEFT_EIGHTH:
-        return indiv.loc.x < sizeX / 8 ?
-              std::pair<bool, float> { true, 1.0 }
-            : std::pair<bool, float> { false, 0.0 };
-
-    // Count the agent itself when evaluating an interior agent's neighborhood.
-    case CHALLENGE_STRING:
-        {
-            if (grid.isBorder(indiv.loc)) {
-                return { false, 0.0 };
-            }
-
-            constexpr float radius = 1.5f;
-            constexpr unsigned minNeighbors = 2;
-            constexpr unsigned maxNeighbors = 22;
-            const auto occupiedCells = grid.countNeighborhood(indiv.loc, radius).occupied;
-            return occupiedCells >= minNeighbors && occupiedCells <= maxNeighbors
-                ? std::pair<bool, float>{true, 1.0f}
-                : std::pair<bool, float>{false, 0.0f};
-        }
-
-    // Survivors are those within the specified radius of the center. The score
-    // is linearly weighted by distance from the center.
-    case CHALLENGE_CENTER_WEIGHTED:
-        {
-            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
-            float radius = sizeX / 3.0;
-
-            Coord offset = safeCenter - indiv.loc;
-            float distance = offset.length();
-            return distance <= radius ?
-                  std::pair<bool, float> { true, (radius - distance) / radius }
-                : std::pair<bool, float> { false, 0.0 };
-        }
-
-    // Survivors are those within the specified radius of the center
-    case CHALLENGE_CENTER_UNWEIGHTED:
-        {
-            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
-            float radius = sizeX / 3.0;
-
-            Coord offset = safeCenter - indiv.loc;
-            float distance = offset.length();
-            return distance <= radius ?
-                  std::pair<bool, float> { true, 1.0 }
-                : std::pair<bool, float> { false, 0.0 };
-        }
-
-    // Survivors are those within the specified outer radius of the center and with
-    // the specified number of neighbors in the specified inner radius.
-    // The score is not weighted by distance from the center.
-    case CHALLENGE_CENTER_SPARSE:
-        {
-            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
-            float outerRadius = sizeX / 4.0;
-            float innerRadius = 1.5;
-            unsigned minNeighbors = 5;  // includes self
-            unsigned maxNeighbors = 8;
-
-            Coord offset = safeCenter - indiv.loc;
-            float distance = offset.length();
-            if (distance <= outerRadius) {
-                const auto count = grid.countNeighborhood(indiv.loc, innerRadius).occupied;
-                if (count >= minNeighbors && count <= maxNeighbors) {
-                    return { true, 1.0 };
-                }
-            }
-            return { false, 0.0 };
-        }
-
-    // Survivors are those within the specified radius of any corner.
-    // Assumes square arena.
-    case CHALLENGE_CORNER:
-        {
-            assert(sizeX == sizeY);
-            const float radius = sizeX / 8.0;
-            return grid.distanceToNearestCorner(indiv.loc) <= radius
-                ? std::pair<bool, float>{true, 1.0f}
-                : std::pair<bool, float>{false, 0.0f};
-        }
-
-    // Survivors are those within the specified radius of any corner. The score
-    // is linearly weighted by distance from the corner point.
-    case CHALLENGE_CORNER_WEIGHTED:
-        {
-            assert(sizeX == sizeY);
-            const float radius = sizeX / 4.0;
-            const float distance = grid.distanceToNearestCorner(indiv.loc);
-            return distance <= radius
-                ? std::pair<bool, float>{true, (radius - distance) / radius}
-                : std::pair<bool, float>{false, 0.0f};
-        }
-
-    // This challenge is handled in Simulation::endOfStep(), where individuals may die
-    // at the end of any sim step. There is nothing else to do here at the
-    // end of a generation. All remaining alive become parents.
-    case CHALLENGE_RADIOACTIVE_WALLS:
-        return { true, 1.0 };
-
-    // Survivors are those touching any wall at the end of the generation
-    case CHALLENGE_AGAINST_ANY_WALL:
-        return grid.isBorder(indiv.loc)
-            ? std::pair<bool, float>{true, 1.0f}
-            : std::pair<bool, float>{false, 0.0f};
-
-    // This challenge is partially handled in Simulation::endOfStep(), where individuals
-    // that are touching a wall are flagged in their Individual record. They are
-    // allowed to continue living. Here at the end of the generation, any that
-    // never touch a wall will die. All that touched a wall at any time during
-    // their life will become parents.
-    case CHALLENGE_TOUCH_ANY_WALL:
-        if (indiv.challengeBits != 0) {
-            return { true, 1.0 };
-        } else {
-            return { false, 0.0 };
-        }
-
-    // Everybody survives and are candidate parents, but scored by how far
-    // they migrated from their birth location.
-    case CHALLENGE_MIGRATE_DISTANCE:
-        {
-            //unsigned requiredDistance = sizeX / 2.0;
-            float distance = indiv.distanceMoved() / (float)(std::max(sizeX, sizeY));
-            return { true, distance };
-        }
-
-    // Survivors are all those on the left or right eighths of the arena
-    case CHALLENGE_EAST_WEST_EIGHTHS:
-        return indiv.loc.x < sizeX / 8 || indiv.loc.x >= (sizeX - sizeX / 8)?
-              std::pair<bool, float> { true, 1.0 }
-            : std::pair<bool, float> { false, 0.0 };
-
-    // Survivors are those within radius of any barrier center. Weighted by distance.
-    case CHALLENGE_NEAR_BARRIER:
-        {
-            const float radius = sizeX / 2;
-            const auto distance = grid.distanceToNearestBarrierCenter(indiv.loc);
-            if (distance && *distance <= radius) {
-                return { true, 1.0 - (*distance / radius) };
-            }
-            return { false, 0.0 };
-        }
-
-    // Survivors are those not touching a border and with exactly one neighbor which has no other neighbor
-    case CHALLENGE_PAIRS:
-        {
-            if (grid.isBorder(indiv.loc)) {
-                return { false, 0.0 };
-            }
-
-            constexpr float radius = 1.5f;
-            Coord partner{};
-            unsigned neighbors = 0;
-            grid.visitNeighborhood(indiv.loc, radius, [&](Coord cell) {
-                if (cell != indiv.loc && grid.isOccupiedAt(cell)) {
-                    partner = cell;
-                    ++neighbors;
-                }
-            });
-            if (neighbors != 1) {
-                return { false, 0.0 };
-            }
-
-            bool partnerHasOtherNeighbors = false;
-            grid.visitNeighborhood(partner, radius, [&](Coord cell) {
-                if (cell != partner && cell != indiv.loc && grid.isOccupiedAt(cell)) {
-                    partnerHasOtherNeighbors = true;
-                }
-            });
-            return partnerHasOtherNeighbors
-                ? std::pair<bool, float>{false, 0.0f}
-                : std::pair<bool, float>{true, 1.0f};
-        }
-
-    // Survivors are those that contacted one or more specified locations in a sequence,
-    // ranked by the number of locations contacted. There will be a bit set in their
-    // challengeBits member for each location contacted.
-    case CHALLENGE_LOCATION_SEQUENCE:
-        {
-            unsigned count = 0;
-            unsigned bits = indiv.challengeBits;
-            unsigned maxNumberOfBits = sizeof(bits) * 8;
-
-            for (unsigned n = 0; n < maxNumberOfBits; ++n) {
-                if ((bits & (1 << n)) != 0) {
-                    ++count;
-                }
-            }
-            if (count > 0) {
-                return { true, count / (float)maxNumberOfBits };
-            } else {
-                return { false, 0.0 };
-            }
-        }
-        break;
-
-    // Survivors are all those within the specified radius of the NE corner
-    case CHALLENGE_ALTRUISM_SACRIFICE:
-        {
-            //float radius = sizeX / 3.0; // in 128^2 world, holds 1429 agents
-            float radius = sizeX / 4.0; // in 128^2 world, holds 804 agents
-            //float radius = sizeX / 5.0; // in 128^2 world, holds 514 agents
-
-            float distance = (Coord(sizeX - sizeX / 4, sizeY - sizeY / 4) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, (radius - distance) / radius };
-            } else {
-                return { false, 0.0 };
-            }
-        }
-
-    // Survivors are those inside the circular area defined by
-    // safeCenter and radius
-    case CHALLENGE_ALTRUISM:
-        {
-            Coord safeCenter { (int16_t)(sizeX / 4.0), (int16_t)(sizeY / 4.0) };
-            float radius = sizeX / 4.0; // in a 128^2 world, holds 3216
-
-            Coord offset = safeCenter - indiv.loc;
-            float distance = offset.length();
-            return distance <= radius ?
-                  std::pair<bool, float> { true, (radius - distance) / radius }
-                : std::pair<bool, float> { false, 0.0 };
-        }
-
-    default:
-        assert(false);
-    }
-}
-
-
 // At this point, the deferred death queue and move queue have been processed
 // and we are left with zero or more individuals who will repopulate the
 // world grid.
@@ -504,11 +234,12 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     // This container will hold the genomes of the survivors
     std::vector<std::shared_ptr<Genome>> parentGenomes;
 
-    if (params.challenge != CHALLENGE_ALTRUISM) {
+    const auto challenge = Challenge::fromId(params.challenge).value();
+    if (challenge.id() != Challenge::Altruism) {
         // First, make a list of all the individuals who will become parents; save
         // their scores for later sorting. Indexes start at 1.
         for (uint16_t index = 1; index <= params.population; ++index) {
-            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], params.challenge);
+            std::pair<bool, float> passed = challenge.evaluate(people[index], grid);
             // Save the parent genome if it results in valid neural connections
             // ToDo: if the parents no longer need their genome record, we could
             // possibly do a move here instead of copy, although it's doubtful that
@@ -523,17 +254,18 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
         // save the genomes of the ones in the spawning area, saving their scores
         // for later sorting. Indexes start at 1.
 
+        const auto sacrifice = Challenge::fromId(Challenge::AltruismSacrifice).value();
         bool considerKinship = true;
         std::vector<uint16_t> sacrificesIndexes; // those who gave their lives for the greater good
 
         for (uint16_t index = 1; index <= params.population; ++index) {
             // This the test for the spawning area:
-            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], CHALLENGE_ALTRUISM);
+            std::pair<bool, float> passed = challenge.evaluate(people[index], grid);
             if (passed.first && !people[index].nnet.connections.empty()) {
                 parents.push_back( { index, passed.second } );
             } else {
                 // This is the test for the sacrificial area:
-                passed = passedSurvivalCriterion(people[index], CHALLENGE_ALTRUISM_SACRIFICE);
+                passed = sacrifice.evaluate(people[index], grid);
                 if (passed.first && !people[index].nnet.connections.empty()) {
                     if (considerKinship) {
                         sacrificesIndexes.push_back(index);

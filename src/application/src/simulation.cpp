@@ -113,7 +113,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
     if (settings.recordVideo) {
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
-    output.publishLiveFrame(settings.displayScale, settings.agentSize);
+    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize);
 }
 
 
@@ -331,6 +331,7 @@ void Simulation::run(int argc, char **argv)
     }
     output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
 
+    output.finishRun();
     std::cout << "Simulator exit." << std::endl;
 
 }

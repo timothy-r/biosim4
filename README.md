@@ -247,7 +247,8 @@ When you exit the container, the files compiled in your container files will per
 #### Live JPEG output
 
 Set `BIOSIM4_LIVE_FRAME_DIR` to a writable directory to enable live JPEG publishing.
-The simulator replaces `latest.jpg` after completed steps, up to about 12 frames per second.
+The simulator publishes a JPEG after completed steps, up to about 12 frames per second.
+It writes `status.json` after the named image is ready and still updates `latest.jpg` for direct viewing.
 Normal video recording has its own INI settings.
 
 [examples/live-viewer.ini](examples/live-viewer.ini) is a demo configuration. The sibling

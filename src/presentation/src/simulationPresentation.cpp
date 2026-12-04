@@ -3,20 +3,14 @@
 
 #include <cstdlib>
 #include <iostream>
-#include <stdexcept>
 #include <utility>
 
 namespace BS {
 
 SimulationPresentation::SimulationPresentation(std::filesystem::path liveFrameDirectory)
-    : liveFrameDirectory{std::move(liveFrameDirectory)}
 {
-    if (!this->liveFrameDirectory.empty()) {
-        std::error_code error;
-        std::filesystem::create_directories(this->liveFrameDirectory, error);
-        if (error) {
-            throw std::invalid_argument("Could not create live frame directory: " + error.message());
-        }
+    if (!liveFrameDirectory.empty()) {
+        liveFrames.emplace(std::move(liveFrameDirectory));
     }
 }
 
@@ -30,7 +24,9 @@ void SimulationPresentation::printSensorsActions()
 void SimulationPresentation::startWorld(const Grid &grid, const People &people)
 {
     imageWriter.emplace(grid, people);
-    nextLiveFrame = {};
+    if (liveFrames) {
+        liveFrames->start();
+    }
 }
 
 void SimulationPresentation::reportInvalidSensorReading(Sensor sensor, float value)
@@ -45,22 +41,18 @@ void SimulationPresentation::saveVideoFrame(unsigned, unsigned, unsigned display
     }
 }
 
-void SimulationPresentation::publishLiveFrame(unsigned displayScale, unsigned agentSize)
+void SimulationPresentation::publishLiveFrame(unsigned generation, unsigned step,
+                                              unsigned displayScale, unsigned agentSize)
 {
-    if (liveFrameDirectory.empty()) {
-        return;
+    if (liveFrames) {
+        liveFrames->publish(*imageWriter, generation, step, displayScale, agentSize);
     }
-    const auto now = std::chrono::steady_clock::now();
-    if (now < nextLiveFrame) {
-        return;
-    }
-    nextLiveFrame = now + std::chrono::milliseconds(80);
+}
 
-    try {
-        imageWriter->saveLiveFrame(liveFrameDirectory, displayScale, agentSize);
-    } catch (const std::exception &error) {
-        std::cerr << "Live frame publishing stopped: " << error.what() << '\n';
-        liveFrameDirectory.clear();
+void SimulationPresentation::finishRun()
+{
+    if (liveFrames) {
+        liveFrames->finish();
     }
 }
 

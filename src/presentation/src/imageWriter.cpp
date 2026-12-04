@@ -125,7 +125,7 @@ bool ImageWriter::saveVideoFrameSync(unsigned displayScale, unsigned agentSize)
 }
 
 
-void ImageWriter::saveLiveFrame(const std::filesystem::path &directory, unsigned displayScale, unsigned agentSize)
+void ImageWriter::saveLiveFrame(const std::filesystem::path &file, unsigned displayScale, unsigned agentSize)
 {
     ImageFrameData frame;
     captureFrame(frame, displayScale, agentSize);
@@ -141,12 +141,12 @@ void ImageWriter::saveLiveFrame(const std::filesystem::path &directory, unsigned
     cv::Mat pixels;
     cv::merge(channels, pixels);
 
-    const auto temporary = directory / "latest.tmp.jpg";
+    const auto temporary = file.parent_path() / (file.stem().string() + ".tmp.jpg");
     if (!cv::imwrite(temporary.string(), pixels)) {
-        throw std::runtime_error("Could not encode a live frame in " + directory.string());
+        throw std::runtime_error("Could not encode a live frame at " + file.string());
     }
     // Rename in the same directory so readers only see complete JPEGs.
-    std::filesystem::rename(temporary, directory / "latest.jpg");
+    std::filesystem::rename(temporary, file);
 }
 
 void ImageWriter::captureFrame(ImageFrameData &frame, unsigned displayScale, unsigned agentSize) const

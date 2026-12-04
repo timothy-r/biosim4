@@ -98,4 +98,25 @@ TEST_CASE("Each Signals instance uses its own grid and layers", "[Signals]")
     CHECK(first.getMagnitude(0, firstSource) == 2);
 }
 
+TEST_CASE("Concurrent signal emissions preserve every increment", "[Signals]")
+{
+    Grid grid;
+    grid.init(0, 5, 5);
+    Signals signals{grid};
+    signals.init(1);
+
+    constexpr int emissions = 32;
+    const Coord center{2, 2};
+
+#pragma omp parallel for num_threads(4)
+    for (int emission = 0; emission < emissions; ++emission) {
+        signals.increment(0, center);
+    }
+
+    CHECK(signals.getMagnitude(0, center) == 3 * emissions);
+    CHECK(signals.getMagnitude(0, Coord{3, 2}) == emissions);
+    CHECK(signals.getMagnitude(0, Coord{3, 3}) == emissions);
+    CHECK(signals.getMagnitude(0, Coord{4, 2}) == 0);
+}
+
 } // namespace BS

@@ -21,6 +21,7 @@ set(
     ../src/common/test/test_gridBuilder.cpp
     ../src/common/test/test_layer.cpp
     ../src/common/test/test_gridCircle.cpp
+    ../src/common/test/test_random.cpp
     
     ../src/common/src/polar.cpp
     ../src/common/src/coord.cpp 
@@ -36,8 +37,12 @@ set(
     ../src/common/src/gridShape.cpp
     ../src/common/src/gridLocationVisitor.cpp 
     
-    ../src/random.cpp
-    ../src/dirFactory.cpp
+    ../src/common/src/random.cpp
+    ../src/common/src/dirFactory.cpp
+    ../src/genome-compare.cpp
+    ../src/spawnNewGeneration.cpp
+    ../src/survival-criteria.cpp
+    test_generation.cpp
     
 
     ../src/domain/src/gene.cpp

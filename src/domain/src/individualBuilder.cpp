@@ -1,4 +1,5 @@
 #include "../include/individualBuilder.h"
+#include "../../common/include/dirFactory.h"
 
 
 namespace BS
@@ -21,7 +22,7 @@ namespace BS
             index, 
             loc,
             genomeBuilder.makeRandomGenome(),
-            DirFactory::random8(),
+            DirFactory::random8(randomUint),
             longProbeDist,
             maxNumberNeurons
         );
@@ -38,7 +39,7 @@ namespace BS
             index, 
             loc,
             genomeBuilder.generateChildGenome(parentGenomes),
-            DirFactory::random8(),
+            DirFactory::random8(randomUint),
             longProbeDist,
             maxNumberNeurons
         );

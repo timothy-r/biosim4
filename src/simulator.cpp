@@ -14,6 +14,7 @@
 #include <cassert>
 #include <utility>
 #include <algorithm>
+#include <omp.h>
 #include "domain/include/individualSensorContext.h"
 #include "simulator.h"     // the simulator data structures
 #include "genome-neurons.h"
@@ -27,6 +28,8 @@ extern void displaySampleGenomes(unsigned count);
 extern void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels);
 extern void endOfSimStep(unsigned simStep, unsigned generation);
 extern void endOfGeneration(unsigned generation);
+
+RandomUintGenerator randomUint;
 
 RunMode runMode = RunMode::STOP;
 Grid grid;        // The 2D world where the creatures live
@@ -158,7 +161,7 @@ void simulator(int argc, char **argv)
     // modifications in the single-thread regions.
     #pragma omp parallel num_threads(p.numThreads) default(shared)
     {
-        randomUint.initialize(p.deterministic, p.RNGSeed); // seed the RNG, each thread has a private instance
+        randomUint.initialize(p.deterministic, p.RNGSeed, omp_get_thread_num());
 
         while (runMode == RunMode::RUN && generation < p.maxGenerations) { // generation loop
             #pragma omp single

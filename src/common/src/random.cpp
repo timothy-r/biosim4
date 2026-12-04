@@ -1,33 +1,24 @@
 // random.cpp
 
-// This file provides a random number generator (RNG) for the main thread
-// and child threads. The global-scoped RNG instance named randomUint is declared
-// "threadprivate" for OpenMP, meaning that each thread will instantiate its
-// own private instance. A side effect is that the object cannot have a
-// non-trivial ctor, so it has an initialize() member function that must be
-// called to seed the RNG instance, typically in simulator() in simulator.cpp
-// after the config parameters have been read. The biosim4.ini parameters named
-// "deterministic" and "RNGSeed" determine whether to initialize the RNG with
-// a user-defined deterministic seed or with a random seed.
+// A generator can be seeded reproducibly and given a distinct stream number.
+
+#include "../include/random.h"
 
 #include <cassert>
-#include <cmath>
 #include <random>
-#include <chrono>
+#include <ctime>
 #include <climits>
-#include "simulator.h"
-#include "omp.h"
 
 
 namespace BS {
 
 
 // If parameter p.deterministic is true, we'll initialize the RNG with
-// the seed specified in parameter p.RNGSeed, otherwise we'll initialize
+// the given seed and stream; otherwise initialize
 // the RNG with a random seed. This initializes both the Marsaglia and
 // the Jenkins algorithms. The member function operator() determines
 // which algorithm is actually used.
-void RandomUintGenerator::initialize(bool deterministic, unsigned RNGSeed)
+void RandomUintGenerator::initialize(bool deterministic, unsigned RNGSeed, unsigned stream)
 {
     if (deterministic) {
         // Initialize Marsaglia. Overflow wrap-around is ok. We just want
@@ -35,10 +26,10 @@ void RandomUintGenerator::initialize(bool deterministic, unsigned RNGSeed)
         // event that a coefficient is zero, we'll force it to an arbitrary
         // non-zero value. Each thread uses a different seed, yet
         // deterministic per-thread.
-        rngx = RNGSeed + 123456789 + omp_get_thread_num();
-        rngy = RNGSeed + 362436000 + omp_get_thread_num();
-        rngz = RNGSeed + 521288629 + omp_get_thread_num();
-        rngc = RNGSeed + 7654321 + omp_get_thread_num();
+        rngx = RNGSeed + 123456789 + stream;
+        rngy = RNGSeed + 362436000 + stream;
+        rngz = RNGSeed + 521288629 + stream;
+        rngc = RNGSeed + 7654321 + stream;
         rngx = rngx != 0 ? rngx : 123456789;
         rngy = rngy != 0 ? rngy : 123456789;
         rngz = rngz != 0 ? rngz : 123456789;
@@ -46,7 +37,7 @@ void RandomUintGenerator::initialize(bool deterministic, unsigned RNGSeed)
 
         // Initialize Jenkins determinstically per-thread:
         a = 0xf1ea5eed;
-        b = c = d = RNGSeed + omp_get_thread_num();
+        b = c = d = RNGSeed + stream;
         if (b == 0) {
             b = c = d + 123456789;
         }
@@ -59,7 +50,7 @@ void RandomUintGenerator::initialize(bool deterministic, unsigned RNGSeed)
         // resolution and multiple threads might be initializing their
         // instances at nearly the same time, so we'll add the thread
         // number to uniquely seed mt19937 per-thread.
-        std::mt19937 generator(time(0) + omp_get_thread_num());
+        std::mt19937 generator(std::time(nullptr) + stream);
 
         // Initialize Marsaglia, but don't let any of the values be zero:
         do { rngx = generator(); } while (rngx == 0);
@@ -119,10 +110,5 @@ unsigned RandomUintGenerator::operator()(unsigned min, unsigned max)
     return ((*this)() % (max - min + 1)) + min;
 }
 
-
-// This is the globally-accessible random number generator. Declaring
-// it threadprivate causes each thread to instantiate a private instance.
-RandomUintGenerator randomUint;
-#pragma omp threadprivate(randomUint)
 
 } // end namespace BS

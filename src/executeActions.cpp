@@ -7,7 +7,7 @@
 #include <cassert>
 #include "simulator.h"
 #include "omp.h"
-#include "dirFactory.h"
+#include "common/include/dirFactory.h"
 
 namespace BS {
 
@@ -204,7 +204,7 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
 
     if (isEnabled(Action::MOVE_RANDOM)) {
         level = actionLevels[Action::MOVE_RANDOM];
-        offset = DirFactory::random8().asNormalizedCoord();
+        offset = DirFactory::random8(randomUint).asNormalizedCoord();
         moveX += offset.x * level;
         moveY += offset.y * level;
     }

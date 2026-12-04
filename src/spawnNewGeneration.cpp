@@ -10,7 +10,6 @@
 #include "common/include/gridBuilder.h"
 #include "domain/include/genomeBuilder.h"
 #include "domain/include/individualBuilder.h"
-// #include "dirFactory.h"
 
 namespace BS {
 
@@ -56,7 +55,7 @@ void initializeGeneration0()
         //     index, 
         //     findEmptyLocation(grid), 
         //     genomeBuilder.makeRandomGenome(),
-        //     DirFactory::random8());
+        //     DirFactory::random8(randomUint));
     }
 }
 
@@ -115,7 +114,7 @@ void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentG
         //     index, 
         //     findEmptyLocation(grid), 
         //     genomeBuilder.generateChildGenome(parentGenomes),
-        //     DirFactory::random8()
+        //     DirFactory::random8(randomUint)
         // );
     }
 }

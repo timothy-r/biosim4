@@ -15,7 +15,6 @@ TEST_CASE("IndividualBuilder places and respawns individuals in free grid cells"
 
     RandomUintGenerator generator;
     generator.initialize(true, 12345);
-    randomUint.initialize(true, 12345); // DirFactory uses the simulation RNG.
     GenomeBuilder genomeBuilder{generator, 4, 4, 8, 0.0, 0.0, 0.5, false, false};
     IndividualBuilder builder{generator, grid, genomeBuilder, 7, 8};
     Individual individual;

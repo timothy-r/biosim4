@@ -10,7 +10,7 @@
 #include "common/include/grid.h"         // the 2D world where the people live
 #include "domain/include/signals.h"      // a 2D array of pheromones that overlay the world grid
 #include "domain/include/people.h"        // the 2D world where the people live
-#include "random.h"
+#include "common/include/random.h"
 
 namespace BS {
 
@@ -43,6 +43,9 @@ extern const Params &p; // read-only simulator config params
 extern Grid grid;  // 2D arena where the individuals live
 extern Signals signals;  // pheromone layers
 extern People people;   // container of all the individuals
+
+extern RandomUintGenerator randomUint;
+#pragma omp threadprivate(randomUint)
 extern void simulator(int argc, char **argv);
 
 } // end namespace BS

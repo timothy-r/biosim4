@@ -4,7 +4,6 @@
 #include "./genomeBuilder.h"
 
 #include "../../common/include/grid.h"
-#include "../../dirFactory.h"
 
 namespace BS
 {

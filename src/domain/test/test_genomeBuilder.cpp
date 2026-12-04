@@ -1,5 +1,5 @@
 #include "../include/genomeBuilder.h"
-#include "../../random.h"
+#include "../../common/include/random.h"
 
 #include <catch2/catch_test_macros.hpp>
 

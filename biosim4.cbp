@@ -69,8 +69,10 @@
 		<Unit filename="src/params.h" />
 		<Unit filename="src/domain/src/people.cpp" />
 		<Unit filename="src/domain/include/people.h" />
-		<Unit filename="src/random.cpp" />
-		<Unit filename="src/random.h" />
+		<Unit filename="src/common/src/random.cpp" />
+		<Unit filename="src/common/src/dirFactory.cpp" />
+		<Unit filename="src/common/include/random.h" />
+		<Unit filename="src/common/include/dirFactory.h" />
 		<Unit filename="src/sensors-actions.h" />
 		<Unit filename="src/domain/src/signals.cpp" />
 		<Unit filename="src/domain/include/signals.h" />

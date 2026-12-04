@@ -1,5 +1,5 @@
 #include "../include/gridBuilder.h"
-#include "../../random.h"
+#include "../include/random.h"
 
 #include "../include/createGridBarrierVisitor.h"
 #include "../include/gridShape.h"

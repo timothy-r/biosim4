@@ -14,6 +14,8 @@ namespace BS
     constexpr float NEURON_MAX = 1.0;
     constexpr float NEURON_RANGE = NEURON_MAX - NEURON_MIN;
 
+    constexpr float initialNeuronOutput() { return 0.5f; }
+
     // An individual's "brain" is a neural net specified by a set
     // of Genes where each Gene specifies one connection in the neural net (see
     // Genome comments above). Each neuron has a single output which is

@@ -4,6 +4,7 @@
 
 #include "../include/individual.h"
 #include "../include/individualSensorContext.h"
+#include "../include/neuralNetBuilder.h"
 #include "../../common/include/grid.h"
 
 namespace BS {
@@ -29,90 +30,8 @@ namespace BS {
 
         genome = genome_;
 
-        createWiringFromGenome(maxNumberNeurons);
+        NeuralNetBuilder{maxNumberNeurons}.build(*genome, nnet);
     }
-
-    // This function is used when an agent is spawned. This function converts the
-    // agent's inherited genome into the agent's neural net brain. There is a close
-    // correspondence between the genome and the neural net, but a connection
-    // specified in the genome will not be represented in the neural net if the
-    // connection feeds a neuron that does not itself feed anything else.
-    // Neurons get renumbered in the process:
-    // 1. Create a set of referenced neuron numbers where each index is in the
-    //    range 0..maxNumberNeurons - 1, keeping a count of outputs for each neuron.
-    // 2. Delete any referenced neuron index that has no outputs or only feeds itself.
-    // 3. Renumber the remaining neurons sequentially starting at 0.
-    void Individual::createWiringFromGenome(unsigned maxNumberNeurons)
-    {
-        NodeMap nodeMap;  // list of neurons and their number of inputs and outputs
-        ConnectionList connectionList(maxNumberNeurons, nodeMap); // synaptic connections
-
-        // Convert the indiv's genome to a renumbered connection list
-        connectionList.renumber(genome);
-
-        // Make a node (neuron) list from the renumbered connection list
-        connectionList.makeNodeList();
-
-        // Find and remove neurons that don't feed anything or only feed themself.
-        // This reiteratively removes all connections to the useless neurons.
-        connectionList.cullUselessNeurons();
-
-        // The neurons map now has all the referenced neurons, their neuron numbers, and
-        // the number of outputs for each neuron. Now we'll renumber the neurons
-        // starting at zero.
-
-        assert(nodeMap.size() <= maxNumberNeurons);
-
-        uint16_t newNumber = 0;
-        for (auto & node : nodeMap) {
-            assert(node.second.numOutputs != 0);
-            node.second.remappedNumber = newNumber++;
-        }
-
-        // Create the indiv's connection list in two passes:
-        // First the connections to neurons, then the connections to actions.
-        // Feed-forward evaluation relies on this ordering.
-
-        nnet.connections.clear();
-
-        // First, the connections from sensor or neuron to a neuron
-        for (auto const &conn : connectionList.connections()) {
-            if (conn.sinkType == NEURON) {
-                nnet.connections.push_back(conn);
-                auto &newConn = nnet.connections.back();
-                // fix the destination neuron number
-                newConn.sinkNum = nodeMap[newConn.sinkNum].remappedNumber;
-                // if the source is a neuron, fix its number too
-                if (newConn.sourceType == NEURON) {
-                    newConn.sourceNum = nodeMap[newConn.sourceNum].remappedNumber;
-                }
-            }
-        }
-
-        // Last, the connections from sensor or neuron to an action
-        for (auto const &conn : connectionList.connections()) {
-            if (conn.sinkType == ACTION) {
-                nnet.connections.push_back(conn);
-                auto &newConn = nnet.connections.back();
-                // if the source is a neuron, fix its number
-                if (newConn.sourceType == NEURON) {
-                    newConn.sourceNum = nodeMap[newConn.sourceNum].remappedNumber;
-                }
-            }
-        }
-
-        // Create the indiv's neural node list
-        nnet.neurons.clear();
-
-        // Iterate in the same order used to assign the compact neuron numbers.
-        for (const auto &entry : nodeMap) {
-            nnet.neurons.push_back({
-                initialNeuronOutput(),
-                entry.second.numInputsFromSensorsOrOtherNeurons != 0,
-            });
-        }
-    }
-
 
     float Individual::distanceMoved() const
     {

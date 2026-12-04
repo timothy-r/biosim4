@@ -10,15 +10,12 @@
 #include "../../common/include/coord.h"
 #include "../../common/include/dir.h"
 #include "./genome.h"
-#include "./connectionList.h"
 
 #include "./neuralNet.h"
 
 namespace BS {
 
 // Also see class People.
-
-constexpr float initialNeuronOutput() { return 0.5; }
 
 struct IndividualSensorContext;
 
@@ -54,7 +51,6 @@ class Individual {
     private:
 
         float getSensor(Sensor sensorNum, unsigned simStep, const IndividualSensorContext &context) const;
-        void createWiringFromGenome(unsigned maxNumberNeurons);
         Coord birthLoc;
 };
 

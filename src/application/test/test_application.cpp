@@ -1,6 +1,7 @@
 #include "paramManager.h"
 #include "simulation.h"
 #include "simulationOutput.h"
+#include "videoSchedule.h"
 #include "worldBuilder.h"
 #include "support/temporaryDirectory.h"
 #include "../../common/include/gridBuilder.h"
@@ -866,6 +867,93 @@ TEST_CASE_METHOD(ConfigFixture, "Epoch logging receives settings reloaded at the
         CHECK(output.epochs[index].logDir == "reloaded-logs");
         CHECK(output.epochs[index].entry.geneticDiversity > reference.epochs[index].entry.geneticDiversity);
     }
+}
+
+TEST_CASE("VideoSchedule includes both ends of startup and scheduled recording windows",
+          "[Application][VideoSchedule]")
+{
+    VideoSchedule schedule;
+    const VideoSchedule::Settings settings{true, 50, 2};
+    schedule.recordScheduledChange(10);
+
+    CHECK(schedule.shouldRecord(0, settings));
+    CHECK(schedule.shouldRecord(2, settings));
+    CHECK_FALSE(schedule.shouldRecord(3, settings));
+    CHECK_FALSE(schedule.shouldRecord(9, settings));
+    CHECK(schedule.shouldRecord(10, settings));
+    CHECK(schedule.shouldRecord(12, settings));
+    CHECK_FALSE(schedule.shouldRecord(13, settings));
+    CHECK(schedule.shouldRecord(50, settings));
+}
+
+TEST_CASE("Resetting VideoSchedule clears the last scheduled change",
+          "[Application][VideoSchedule]")
+{
+    VideoSchedule schedule;
+    const VideoSchedule::Settings settings{true, 50, 2};
+    schedule.recordScheduledChange(10);
+    REQUIRE(schedule.shouldRecord(11, settings));
+
+    schedule.reset();
+    CHECK_FALSE(schedule.shouldRecord(11, settings));
+    CHECK(schedule.shouldRecord(0, settings));
+    CHECK(schedule.shouldRecord(2, settings));
+    CHECK(schedule.shouldRecord(50, settings));
+}
+
+TEST_CASE_METHOD(ConfigFixture, "An extinction restart clears the recording window from the previous run",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    class RestartRecordingOutput final : public RecordingOutput {
+    public:
+        RestartRecordingOutput(const std::string &config, const std::string &restartSettings)
+            : config{config}, restartSettings{restartSettings}
+        {
+        }
+
+        bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override
+        {
+            if (entry.survivors == 0) {
+                if (restarted) {
+                    throw std::invalid_argument("Unexpected second extinction");
+                }
+                std::ofstream settings(config);
+                settings << restartSettings;
+                settings.close();
+                if (!settings) {
+                    throw std::invalid_argument("Could not write restart config");
+                }
+                restarted = true;
+            }
+            return RecordingOutput::appendEpochLog(entry, logDir);
+        }
+
+        bool restarted = false;
+
+    private:
+        const std::string &config;
+        const std::string &restartSettings;
+    };
+
+    const std::string restartSettings = std::string(regressionSettings) + R"ini(
+        maxGenerations = 8
+        barrierType = 0
+        saveVideo = true
+        videoStride = 50
+        videoSaveFirstFrames = 1
+    )ini";
+    // With no barriers, the near-barrier challenge leaves no eligible parents.
+    writeConfig(restartSettings + "\nchallenge@4 = 14\n");
+
+    RestartRecordingOutput output(config, restartSettings);
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+    REQUIRE(output.restarted);
+    REQUIRE(output.epochs.size() == 12);
+    CHECK(output.epochs[3].entry.generation == 3);
+    CHECK(output.epochs[3].entry.survivors == 0);
+    CHECK(output.epochs[4].entry.generation == 0);
+    CHECK(output.videos == std::vector<unsigned>{0, 1, 0, 1});
 }
 
 TEST_CASE_METHOD(ConfigFixture, "A zero video window follows only the stride after a reload",

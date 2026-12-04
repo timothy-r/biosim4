@@ -119,16 +119,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
 
 bool Simulation::shouldSaveVideo(unsigned generation) const
 {
-    if (!params.saveVideo) {
-        return false;
-    }
-
-    const auto window = params.videoSaveFirstFrames;
-    const auto changedAt = lastScheduledChangeGeneration;
-    return generation % params.videoStride == 0
-        || (window > 0
-            && (generation <= window
-                || (changedAt && generation >= *changedAt && generation - *changedAt <= window)));
+    return videoSchedule.shouldRecord(generation, {params.saveVideo, params.videoStride, params.videoSaveFirstFrames});
 }
 
 void Simulation::endOfGeneration(unsigned generation)
@@ -227,7 +218,7 @@ The threads are:
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
-    lastScheduledChangeGeneration.reset();
+    videoSchedule.reset();
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
@@ -277,7 +268,7 @@ void Simulation::run(int argc, char **argv)
             {
                 endOfGeneration(generation);
                 if (paramManager.reloadFromConfigFile(generation + 1, people)) {
-                    lastScheduledChangeGeneration = generation + 1;
+                    videoSchedule.recordScheduledChange(generation + 1);
                 }
                 try {
                     unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
@@ -285,7 +276,7 @@ void Simulation::run(int argc, char **argv)
                         output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
                     }
                     if (numberSurvivors == 0) {
-                        lastScheduledChangeGeneration.reset();
+                        videoSchedule.reset();
                         generation = 0;  // start over
                     } else {
                         ++generation;

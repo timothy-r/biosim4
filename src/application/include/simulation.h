@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -11,6 +10,7 @@
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 #include "paramManager.h"
+#include "videoSchedule.h"
 
 namespace BS {
 
@@ -41,7 +41,7 @@ private:
     friend struct SimulationGenerationTestAccess;
 
     RunMode runMode = RunMode::STOP;
-    std::optional<unsigned> lastScheduledChangeGeneration;
+    VideoSchedule videoSchedule;
     ParamManager paramManager;
     const Params &params{paramManager.getParamRef()};
     Grid grid;

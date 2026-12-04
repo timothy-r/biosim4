@@ -1,6 +1,7 @@
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 add_library(biosim4_application
+    src/configFileReader.cpp
     src/paramManager.cpp
     src/simulation.cpp
 )

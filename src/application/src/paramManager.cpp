@@ -1,4 +1,5 @@
 #include "../include/paramManager.h"
+#include "configFileReader.h"
 #include "../../common/include/grid.h"
 #include "../../domain/include/people.h"
 
@@ -6,7 +7,6 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
-#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -269,63 +269,45 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
 
 void ParamManager::updateFromConfigFile(unsigned generationNumber)
 {
-    readConfigFile(generationNumber);
+    applyConfigFile(generationNumber);
 }
 
-ParamManager::ScheduledSettings ParamManager::readConfigFile(unsigned generationNumber)
+ParamManager::ScheduledSettings ParamManager::applyConfigFile(unsigned generationNumber)
 {
     ScheduledSettings scheduledSettings;
-    std::ifstream cFile(configFilename);
-    if (cFile.is_open()) {
-        std::string line;
-        while(getline(cFile, line)){
-            line.erase(std::remove_if(line.begin(), line.end(),
-                                      [](unsigned char c) { return std::isspace(c); }),
-                       line.end());
-            if (line.empty() || line.front() == '#') {
-                continue;
-            }
-            const auto delimiterPos = line.find('=');
-            if (delimiterPos == std::string::npos) {
-                continue;
-            }
-            auto name = line.substr(0, delimiterPos);
-            const auto valueWithComment = line.substr(delimiterPos + 1);
-            const auto value = valueWithComment.substr(0, valueWithComment.find('#'));
-            if (value.empty()) {
-                continue;
-            }
+    auto entries = readConfigFile(configFilename);
+    if (!entries) {
+        std::cerr << "Couldn't open config file " << configFilename << ".\n" << std::endl;
+        return scheduledSettings;
+    }
 
-            // Process the generation specifier if present:
-            bool scheduledNow = false;
-            const auto generationDelimiterPos = name.find('@');
-            if (generationDelimiterPos != std::string::npos) {
-                const auto generationSpecifier = name.substr(generationDelimiterPos + 1);
-                unsigned activeFromGeneration = 0;
-                if (!readUnsigned(generationSpecifier, activeFromGeneration)) {
-                    std::cerr << "Invalid generation specifier: " << name << ".\n";
-                    continue;
-                }
-                if (activeFromGeneration > generationNumber) {
-                    continue; // This parameter value is not active yet
-                }
-                scheduledNow = activeFromGeneration == generationNumber;
-                name.resize(generationDelimiterPos);
+    for (auto &[name, value] : *entries) {
+        // Process the generation specifier if present:
+        bool scheduledNow = false;
+        const auto generationDelimiterPos = name.find('@');
+        if (generationDelimiterPos != std::string::npos) {
+            const auto generationSpecifier = name.substr(generationDelimiterPos + 1);
+            unsigned activeFromGeneration = 0;
+            if (!readUnsigned(generationSpecifier, activeFromGeneration)) {
+                std::cerr << "Invalid generation specifier: " << name << ".\n";
+                continue;
             }
+            if (activeFromGeneration > generationNumber) {
+                continue; // This parameter value is not active yet
+            }
+            scheduledNow = activeFromGeneration == generationNumber;
+            name.resize(generationDelimiterPos);
+        }
 
-            std::transform(name.begin(), name.end(), name.begin(),
-                           [](unsigned char c) { return std::tolower(c); });
-            if (auto changed = ingestParameter(name, value)) {
-                if (scheduledNow) {
-                    scheduledSettings.insert_or_assign(name, std::move(changed));
-                } else {
-                    scheduledSettings.erase(name);
-                }
+        std::transform(name.begin(), name.end(), name.begin(),
+                       [](unsigned char c) { return std::tolower(c); });
+        if (auto changed = ingestParameter(name, value)) {
+            if (scheduledNow) {
+                scheduledSettings.insert_or_assign(name, std::move(changed));
+            } else {
+                scheduledSettings.erase(name);
             }
         }
-    }
-    else {
-        std::cerr << "Couldn't open config file " << configFilename << ".\n" << std::endl;
     }
     return scheduledSettings;
 }
@@ -407,7 +389,7 @@ void ParamManager::checkParameters() const
 bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People &people)
 {
     auto previous = privParams;
-    const auto scheduledSettings = readConfigFile(generationNumber);
+    const auto scheduledSettings = applyConfigFile(generationNumber);
 
     if (startupSettings(privParams) != startupSettings(previous)) {
         startupSettings(privParams) = startupSettings(previous);

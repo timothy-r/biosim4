@@ -24,7 +24,7 @@ private:
     using SettingChanged = std::function<bool(const Params &, const Params &)>;
     using ScheduledSettings = std::map<std::string, SettingChanged>;
 
-    ScheduledSettings readConfigFile(unsigned generationNumber);
+    ScheduledSettings applyConfigFile(unsigned generationNumber);
     SettingChanged ingestParameter(const std::string &name, const std::string &value);
 
     Params privParams;

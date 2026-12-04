@@ -92,6 +92,30 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and pre
     CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBytes);
 }
 
+TEST_CASE_METHOD(ConfigFixture, "Configuration reading preserves assignment order and legacy INI syntax",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        # sizeX = 128
+        size X = 16
+        SiZeX = 24# use the later assignment
+        size Y = 26
+        saveVideo = f a l s e
+        logDir = ./run = latest/# keep the equals sign
+    )ini");
+
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    const Params &params = manager.getParamRef();
+
+    CHECK(params.sizeX == 24);
+    CHECK(params.sizeY == 26);
+    CHECK_FALSE(params.saveVideo);
+    CHECK(params.logDir == "./run=latest/");
+}
+
 TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps valid settings when later values are invalid",
                  "[Application][ParamManager]")
 {

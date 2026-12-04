@@ -3,6 +3,9 @@
 
 #include "../../common/include/grid.h"
 
+#include <cmath>
+
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
@@ -125,6 +128,33 @@ namespace BS {
         const auto behind = individual.feedForward(0, context);
         CHECK(behind[MOVE_X] < 0.5f);
         CHECK(behind[MOVE_Y] < 0.5f);
+    }
+
+    TEST_CASE("Genome wiring prunes dead ends and preserves sparse driven neurons", "[Individual][NeuralWiring]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{NEURON, 3, ACTION, MOVE_X, 8192});
+        genome->add(Gene{SENSOR, LOC_X, NEURON, 3, 8192});
+        genome->add(Gene{SENSOR, LOC_Y, NEURON, 1, 8192});
+        genome->add(Gene{NEURON, 1, NEURON, 6, 8192});
+
+        Individual individual;
+        individual.initialize(1, Coord{}, genome, Dir{}, 4, 8);
+        REQUIRE(individual.nnet.connections.size() == 2);
+        const Gene sensorToNeuron{SENSOR, LOC_X, NEURON, 0, 8192};
+        const Gene neuronToAction{NEURON, 0, ACTION, MOVE_X, 8192};
+        CHECK(individual.nnet.connections[0] == sensorToNeuron);
+        CHECK(individual.nnet.connections[1] == neuronToAction);
+
+        REQUIRE_FALSE(individual.nnet.neurons.empty());
+        CHECK(individual.nnet.neurons.size() == 1);
+        CHECK(individual.nnet.neurons.front().driven);
+
+        const auto actions = individual.nnet.feedForward([](Sensor sensor) {
+            CHECK(sensor == LOC_X);
+            return 0.25f;
+        });
+        CHECK(actions[MOVE_X] == Catch::Approx(std::tanh(0.25f)));
     }
 
 } // namespace BS

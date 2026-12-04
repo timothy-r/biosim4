@@ -37,6 +37,9 @@ set(
     ../src/common/src/gridLocationVisitor.cpp 
     
     ../src/random.cpp
+    ../src/dirFactory.cpp
+    ../src/signals.cpp
+    test_signals.cpp
     
 
     ../src/domain/src/gene.cpp
@@ -44,6 +47,7 @@ set(
     ../src/domain/src/genomeBuilder.cpp
     ../src/domain/src/genome.cpp
     ../src/domain/src/individual.cpp
+    ../src/domain/src/individualBuilder.cpp
     ../src/domain/src/people.cpp
     ../src/domain/src/individualSensorContext.cpp
     ../src/domain/src/neuralNet.cpp
@@ -55,6 +59,7 @@ set(
     ../src/domain/test/test_genomeBuilder.cpp
     ../src/domain/test/test_genome.cpp
     ../src/domain/test/test_individual.cpp
+    ../src/domain/test/test_individualBuilder.cpp
     ../src/domain/test/test_people.cpp
 
     )

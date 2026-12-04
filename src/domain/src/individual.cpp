@@ -104,10 +104,12 @@ namespace BS {
         // Create the indiv's neural node list
         nnet.neurons.clear();
 
-        for (unsigned neuronNum = 0; neuronNum < nodeMap.size(); ++neuronNum) {
-            nnet.neurons.push_back( {} );
-            nnet.neurons.back().output = initialNeuronOutput();
-            nnet.neurons.back().driven = (nodeMap[neuronNum].numInputsFromSensorsOrOtherNeurons != 0);
+        // Iterate in the same order used to assign the compact neuron numbers.
+        for (const auto &entry : nodeMap) {
+            nnet.neurons.push_back({
+                initialNeuronOutput(),
+                entry.second.numInputsFromSensorsOrOtherNeurons != 0,
+            });
         }
     }
 

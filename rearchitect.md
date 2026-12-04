@@ -21,9 +21,8 @@
 
 # application
 
-* Review how `Simulation` reads reloadable settings from `ParamManager`.
-    * `Params::startup` groups the settings fixed at initialization. Review the remaining settings by consumer and pass narrower values where it clarifies who owns them.
-    * Preserve the generation boundary for reloads. Output for the finished generation uses the outgoing settings. Parent selection and world rebuilding use the reloaded settings.
+* Review the settings `Simulation` reads at the generation boundary. Pass narrower settings to each operation where that clarifies ownership.
+    * Keep video and graph output before the reload. Apply reloaded settings to parent selection, epoch logging, and world rebuilding.
 
 # storage
 * save & load state?

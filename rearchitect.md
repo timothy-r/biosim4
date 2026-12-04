@@ -27,7 +27,7 @@
         * convert to a world builder class - build grid, creates a population
 
 * Audit how `Params` is used to share state across the application and presentation.
-    * Separate configuration settings from mutable run state, starting with `parameterChangeGenerationNumber`. Give each runtime value an explicit owner.
+    * Audit the remaining configuration consumers for runtime values and give each an explicit owner.
     * Replace long-lived references to `Params` with the specific settings or values each consumer needs. Verify that configuration reloads still take effect at the intended generation.
 
 # storage

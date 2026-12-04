@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -64,6 +65,7 @@ private:
     friend struct SimulationGenerationTestAccess;
 
     RunMode runMode = RunMode::STOP;
+    std::optional<unsigned> lastScheduledChangeGeneration;
     ParamManager paramManager;
     const Params &params{paramManager.getParamRef()};
     Grid grid;

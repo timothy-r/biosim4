@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <map>
 #include <string>
 
 #include "params.h"
@@ -15,10 +17,15 @@ public:
     void registerConfigFile(const char *filename);
     void updateFromConfigFile(unsigned generationNumber);
     void checkParameters() const;
-    void reloadFromConfigFile(unsigned generationNumber, const People &people);
+    // Returns whether a setting scheduled for this generation changed after validation.
+    bool reloadFromConfigFile(unsigned generationNumber, const People &people);
 
 private:
-    void ingestParameter(std::string name, std::string val);
+    using SettingChanged = std::function<bool(const Params &, const Params &)>;
+    using ScheduledSettings = std::map<std::string, SettingChanged>;
+
+    ScheduledSettings readConfigFile(unsigned generationNumber);
+    SettingChanged ingestParameter(const std::string &name, const std::string &value);
 
     Params privParams;
     std::string configFilename;

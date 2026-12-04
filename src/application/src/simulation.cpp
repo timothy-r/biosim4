@@ -174,11 +174,12 @@ bool Simulation::shouldSaveVideo(unsigned generation) const
         return false;
     }
 
-    const unsigned changedAt = params.parameterChangeGenerationNumber;
+    const auto window = params.videoSaveFirstFrames;
+    const auto changedAt = lastScheduledChangeGeneration;
     return generation % params.videoStride == 0
-        || (params.videoSaveFirstFrames > 0
-            && (generation <= params.videoSaveFirstFrames
-                || (generation >= changedAt && generation - changedAt <= params.videoSaveFirstFrames)));
+        || (window > 0
+            && (generation <= window
+                || (changedAt && generation >= *changedAt && generation - *changedAt <= window)));
 }
 
 void Simulation::endOfGeneration(unsigned generation)
@@ -722,6 +723,7 @@ The threads are:
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
+    lastScheduledChangeGeneration.reset();
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
@@ -770,13 +772,16 @@ void Simulation::run(int argc, char **argv)
             #pragma omp single
             {
                 endOfGeneration(generation);
-                paramManager.reloadFromConfigFile(generation + 1, people);
+                if (paramManager.reloadFromConfigFile(generation + 1, people)) {
+                    lastScheduledChangeGeneration = generation + 1;
+                }
                 try {
                     unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
                     if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
                         output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
                     }
                     if (numberSurvivors == 0) {
+                        lastScheduledChangeGeneration.reset();
                         generation = 0;  // start over
                     } else {
                         ++generation;

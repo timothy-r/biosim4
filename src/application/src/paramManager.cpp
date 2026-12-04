@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 
 // To add a parameter, update Params, setDefaults(), ingestParameter(), and biosim4.ini.
 
@@ -66,7 +67,6 @@ void ParamManager::setDefaults()
     privParams.deterministic = false;
     privParams.RNGSeed = 12345678;
     privParams.graphLogUpdateCommand = "/usr/bin/gnuplot --persist ./tools/graphlog.gp";
-    privParams.parameterChangeGenerationNumber = 0;
 }
 
 
@@ -120,157 +120,162 @@ bool getBoolVal(const std::string &s)
 }
 
 
-void ParamManager::ingestParameter(std::string name, std::string val)
+ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &name, const std::string &val)
 {
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c){ return std::tolower(c); });
-    //std::cout << name << " " << val << '\n' << std::endl;
-
     unsigned uVal = 0;
     const bool isUint = readUnsigned(val, uVal);
     double dVal = 0.0;
     const bool isFloat = readFloat(val, dVal);
-    bool isBool = checkIfBool(val);
-    bool bVal = getBoolVal(val);
+    const bool isBool = checkIfBool(val);
+    const bool bVal = getBoolVal(val);
 
-    do {
-        if (name == "sizex" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
-            privParams.sizeX = uVal; break;
-        }
-        else if (name == "sizey" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
-            privParams.sizeY = uVal; break;
-        }
-        else if (name == "challenge" && isUint && uVal < (uint16_t)-1) {
-            privParams.challenge = uVal; break;
-        }
-        else if (name == "genomeinitiallengthmin" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.genomeInitialLengthMin = uVal; break;
-        }
-        else if (name == "genomeinitiallengthmax" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.genomeInitialLengthMax = uVal; break;
-        }
-        else if (name == "logdir") {
-            privParams.logDir = val; break;
-        }
-        else if (name == "imagedir") {
-            privParams.imageDir = val; break;
-        }
-        else if (name == "population" && isUint && uVal > 0 && uVal < (uint32_t)-1) {
-            privParams.population = uVal; break;
-        }
-        else if (name == "stepspergeneration" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.stepsPerGeneration = uVal; break;
-        }
-        else if (name == "maxgenerations" && isUint && uVal > 0 && uVal < 0x7fffffff) {
-            privParams.maxGenerations = uVal; break;
-        }
-        else if (name == "barriertype" && isUint && uVal < (uint32_t)-1) {
-            privParams.barrierType = uVal; break;
-        }
-        else if (name == "numthreads" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.numThreads = uVal; break;
-        }
-        else if (name == "signallayers" && isUint && uVal < (uint16_t)-1) {
-            privParams.signalLayers = uVal; break;
-        }
-        else if (name == "genomemaxlength" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.genomeMaxLength = uVal; break;
-        }
-        else if (name == "maxnumberneurons" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-            privParams.maxNumberNeurons = uVal; break;
-        }
-        else if (name == "pointmutationrate" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
-            privParams.pointMutationRate = dVal; break;
-        }
-        else if (name == "geneinsertiondeletionrate" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
-            privParams.geneInsertionDeletionRate = dVal; break;
-        }
-        else if (name == "deletionratio" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
-            privParams.deletionRatio = dVal; break;
-        }
-        else if (name == "killenable" && isBool) {
-            privParams.killEnable = bVal; break;
-        }
-        else if (name == "sexualreproduction" && isBool) {
-            privParams.sexualReproduction = bVal; break;
-        }
-        else if (name == "chooseparentsbyfitness" && isBool) {
-            privParams.chooseParentsByFitness = bVal; break;
-        }
-        else if (name == "populationsensorradius" && isFloat && dVal > 0.0) {
-            privParams.populationSensorRadius = dVal; break;
-        }
-        else if (name == "signalsensorradius" && isFloat && dVal > 0.0) {
-            privParams.signalSensorRadius = dVal; break;
-        }
-        else if (name == "responsiveness" && isFloat && dVal >= 0.0) {
-            privParams.responsiveness = dVal; break;
-        }
-        else if (name == "responsivenesscurvekfactor" && isUint && uVal >= 1 && uVal <= 20) {
-            privParams.responsivenessCurveKFactor = uVal; break;
-        }
-        else if (name == "longprobedistance" && isUint && uVal > 0) {
-            privParams.longProbeDistance = uVal; break;
-        }
-        else if (name == "shortprobebarrierdistance" && isUint && uVal > 0) {
-            privParams.shortProbeBarrierDistance = uVal; break;
-        }
-        else if (name == "valencesaturationmag" && isFloat && dVal >= 0.0) {
-            privParams.valenceSaturationMag = dVal; break;
-        }
-        else if (name == "savevideo" && isBool) {
-            privParams.saveVideo = bVal; break;
-        }
-        else if (name == "videostride" && isUint && uVal > 0) {
-            privParams.videoStride = uVal; break;
-        }
-        else if (name == "videosavefirstframes" && isUint) {
-            privParams.videoSaveFirstFrames = uVal; break;
-        }
-        else if (name == "displayscale" && isUint && uVal > 0) {
-            privParams.displayScale = uVal; break;
-        }
-        else if (name == "agentsize" && isFloat && dVal > 0.0) {
-            privParams.agentSize = dVal; break;
-        }
-        else if (name == "genomeanalysisstride" && isUint && uVal > 0) {
-            privParams.genomeAnalysisStride = uVal; break;
-        }
-        else if (name == "genomeanalysisstride" && val == "videoStride") {
-            privParams.genomeAnalysisStride = privParams.videoStride; break;
-        }
-        else if (name == "displaysamplegenomes" && isUint) {
-            privParams.displaySampleGenomes = uVal; break;
-        }
-        else if (name == "genomecomparisonmethod" && isUint) {
-            privParams.genomeComparisonMethod = static_cast<GenomeComparisonMethod>(uVal); break;
-        }
-        else if (name == "updategraphlog" && isBool) {
-            privParams.updateGraphLog = bVal; break;
-        }
-        else if (name == "updategraphlogstride" && isUint && uVal > 0) {
-            privParams.updateGraphLogStride = uVal; break;
-        }
-        else if (name == "updategraphlogstride" && val == "videoStride") {
-            privParams.updateGraphLogStride = privParams.videoStride; break;
-        }
-        else if (name == "deterministic" && isBool) {
-            privParams.deterministic = bVal; break;
-        }
-        else if (name == "rngseed" && isUint) {
-            privParams.RNGSeed = uVal; break;
-        }
-        else {
-            std::cout << "Invalid param: " << name << " = " << val << std::endl;
-        }
-    } while (0);
+    const auto apply = [this](auto field, const auto &value) -> SettingChanged {
+        privParams.*field = value;
+        return [field](const Params &before, const Params &after) {
+            return before.*field != after.*field;
+        };
+    };
+
+    if (name == "sizex" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
+        return apply(&Params::sizeX, uVal);
+    }
+    if (name == "sizey" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
+        return apply(&Params::sizeY, uVal);
+    }
+    if (name == "challenge" && isUint && uVal < (uint16_t)-1) {
+        return apply(&Params::challenge, uVal);
+    }
+    if (name == "genomeinitiallengthmin" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::genomeInitialLengthMin, uVal);
+    }
+    if (name == "genomeinitiallengthmax" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::genomeInitialLengthMax, uVal);
+    }
+    if (name == "logdir") {
+        return apply(&Params::logDir, val);
+    }
+    if (name == "imagedir") {
+        return apply(&Params::imageDir, val);
+    }
+    if (name == "population" && isUint && uVal > 0 && uVal < (uint32_t)-1) {
+        return apply(&Params::population, uVal);
+    }
+    if (name == "stepspergeneration" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::stepsPerGeneration, uVal);
+    }
+    if (name == "maxgenerations" && isUint && uVal > 0 && uVal < 0x7fffffff) {
+        return apply(&Params::maxGenerations, uVal);
+    }
+    if (name == "barriertype" && isUint && uVal < (uint32_t)-1) {
+        return apply(&Params::barrierType, uVal);
+    }
+    if (name == "numthreads" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::numThreads, uVal);
+    }
+    if (name == "signallayers" && isUint && uVal < (uint16_t)-1) {
+        return apply(&Params::signalLayers, uVal);
+    }
+    if (name == "genomemaxlength" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::genomeMaxLength, uVal);
+    }
+    if (name == "maxnumberneurons" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
+        return apply(&Params::maxNumberNeurons, uVal);
+    }
+    if (name == "pointmutationrate" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
+        return apply(&Params::pointMutationRate, dVal);
+    }
+    if (name == "geneinsertiondeletionrate" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
+        return apply(&Params::geneInsertionDeletionRate, dVal);
+    }
+    if (name == "deletionratio" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
+        return apply(&Params::deletionRatio, dVal);
+    }
+    if (name == "killenable" && isBool) {
+        return apply(&Params::killEnable, bVal);
+    }
+    if (name == "sexualreproduction" && isBool) {
+        return apply(&Params::sexualReproduction, bVal);
+    }
+    if (name == "chooseparentsbyfitness" && isBool) {
+        return apply(&Params::chooseParentsByFitness, bVal);
+    }
+    if (name == "populationsensorradius" && isFloat && dVal > 0.0) {
+        return apply(&Params::populationSensorRadius, dVal);
+    }
+    if (name == "signalsensorradius" && isFloat && dVal > 0.0) {
+        return apply(&Params::signalSensorRadius, dVal);
+    }
+    if (name == "responsiveness" && isFloat && dVal >= 0.0) {
+        return apply(&Params::responsiveness, dVal);
+    }
+    if (name == "responsivenesscurvekfactor" && isUint && uVal >= 1 && uVal <= 20) {
+        return apply(&Params::responsivenessCurveKFactor, uVal);
+    }
+    if (name == "longprobedistance" && isUint && uVal > 0) {
+        return apply(&Params::longProbeDistance, uVal);
+    }
+    if (name == "shortprobebarrierdistance" && isUint && uVal > 0) {
+        return apply(&Params::shortProbeBarrierDistance, uVal);
+    }
+    if (name == "valencesaturationmag" && isFloat && dVal >= 0.0) {
+        return apply(&Params::valenceSaturationMag, dVal);
+    }
+    if (name == "savevideo" && isBool) {
+        return apply(&Params::saveVideo, bVal);
+    }
+    if (name == "videostride" && isUint && uVal > 0) {
+        return apply(&Params::videoStride, uVal);
+    }
+    if (name == "videosavefirstframes" && isUint) {
+        return apply(&Params::videoSaveFirstFrames, uVal);
+    }
+    if (name == "displayscale" && isUint && uVal > 0) {
+        return apply(&Params::displayScale, uVal);
+    }
+    if (name == "agentsize" && isFloat && dVal > 0.0) {
+        return apply(&Params::agentSize, dVal);
+    }
+    if (name == "genomeanalysisstride" && isUint && uVal > 0) {
+        return apply(&Params::genomeAnalysisStride, uVal);
+    }
+    if (name == "genomeanalysisstride" && val == "videoStride") {
+        return apply(&Params::genomeAnalysisStride, privParams.videoStride);
+    }
+    if (name == "displaysamplegenomes" && isUint) {
+        return apply(&Params::displaySampleGenomes, uVal);
+    }
+    if (name == "genomecomparisonmethod" && isUint) {
+        return apply(&Params::genomeComparisonMethod, static_cast<GenomeComparisonMethod>(uVal));
+    }
+    if (name == "updategraphlog" && isBool) {
+        return apply(&Params::updateGraphLog, bVal);
+    }
+    if (name == "updategraphlogstride" && isUint && uVal > 0) {
+        return apply(&Params::updateGraphLogStride, uVal);
+    }
+    if (name == "updategraphlogstride" && val == "videoStride") {
+        return apply(&Params::updateGraphLogStride, privParams.videoStride);
+    }
+    if (name == "deterministic" && isBool) {
+        return apply(&Params::deterministic, bVal);
+    }
+    if (name == "rngseed" && isUint) {
+        return apply(&Params::RNGSeed, uVal);
+    }
+    std::cout << "Invalid param: " << name << " = " << val << std::endl;
+    return {};
 }
 
 
 void ParamManager::updateFromConfigFile(unsigned generationNumber)
 {
-    // std::ifstream is RAII, i.e. no need to call close
-    std::ifstream cFile(configFilename.c_str());
+    readConfigFile(generationNumber);
+}
+
+ParamManager::ScheduledSettings ParamManager::readConfigFile(unsigned generationNumber)
+{
+    ScheduledSettings scheduledSettings;
+    std::ifstream cFile(configFilename);
     if (cFile.is_open()) {
         std::string line;
         while(getline(cFile, line)){
@@ -292,8 +297,9 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
             }
 
             // Process the generation specifier if present:
-            auto generationDelimiterPos = name.find("@");
-            if (generationDelimiterPos < name.size()) {
+            bool scheduledNow = false;
+            const auto generationDelimiterPos = name.find('@');
+            if (generationDelimiterPos != std::string::npos) {
                 const auto generationSpecifier = name.substr(generationDelimiterPos + 1);
                 unsigned activeFromGeneration = 0;
                 if (!readUnsigned(generationSpecifier, activeFromGeneration)) {
@@ -303,19 +309,25 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
                 if (activeFromGeneration > generationNumber) {
                     continue; // This parameter value is not active yet
                 }
-                else if (activeFromGeneration == generationNumber) {
-                    // Parameter value became active at exactly this generation number
-                    privParams.parameterChangeGenerationNumber = generationNumber;
-                }
-                name = name.substr(0, generationDelimiterPos);
+                scheduledNow = activeFromGeneration == generationNumber;
+                name.resize(generationDelimiterPos);
             }
 
-            ingestParameter(name, value);
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return std::tolower(c); });
+            if (auto changed = ingestParameter(name, value)) {
+                if (scheduledNow) {
+                    scheduledSettings.insert_or_assign(name, std::move(changed));
+                } else {
+                    scheduledSettings.erase(name);
+                }
+            }
         }
     }
     else {
         std::cerr << "Couldn't open config file " << configFilename << ".\n" << std::endl;
     }
+    return scheduledSettings;
 }
 
 
@@ -392,10 +404,10 @@ void ParamManager::checkParameters() const
     }
 }
 
-void ParamManager::reloadFromConfigFile(unsigned generationNumber, const People &people)
+bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People &people)
 {
     auto previous = privParams;
-    updateFromConfigFile(generationNumber);
+    const auto scheduledSettings = readConfigFile(generationNumber);
 
     if (startupSettings(privParams) != startupSettings(previous)) {
         startupSettings(privParams) = startupSettings(previous);
@@ -418,6 +430,10 @@ void ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
         privParams.geneInsertionDeletionRate = previous.geneInsertionDeletionRate;
         std::cerr << "Ignoring incompatible genome settings: " << error << '\n';
     }
+
+    return std::any_of(scheduledSettings.begin(), scheduledSettings.end(), [&](const auto &setting) {
+        return setting.second(previous, privParams);
+    });
 }
 
 

@@ -53,9 +53,6 @@ struct Params {
     std::string logDir;
     std::string imageDir;
     std::string graphLogUpdateCommand;
-
-    // These are updated automatically and not set via the parameter file
-    unsigned parameterChangeGenerationNumber; // the most recent generation number that an automatic parameter change occured at
 };
 
 } // end namespace BS

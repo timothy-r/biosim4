@@ -54,7 +54,6 @@ TEST_CASE("ParamManager initializes the simulation defaults", "[Application][Par
     CHECK(params.genomeAnalysisStride == params.videoStride);
     CHECK(params.updateGraphLogStride == params.videoStride);
     CHECK_FALSE(params.deterministic);
-    CHECK(params.parameterChangeGenerationNumber == 0);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and preserves unspecified defaults",
@@ -131,7 +130,6 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps its settings when the config
 
     CHECK_NOTHROW(manager.updateFromConfigFile(0));
     CHECK(manager.getParamRef().population == 3000);
-    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 0);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their configured generation",
@@ -148,22 +146,45 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their confi
     manager.setDefaults();
     manager.registerConfigFile(config.c_str());
     const Params &params = manager.getParamRef();
+    Grid grid;
+    People people{grid};
 
-    manager.updateFromConfigFile(1);
+    CHECK_FALSE(manager.reloadFromConfigFile(1, people));
     CHECK(params.responsiveness == 0.5f);
-    CHECK(params.parameterChangeGenerationNumber == 0);
 
-    manager.updateFromConfigFile(2);
+    CHECK(manager.reloadFromConfigFile(2, people));
     CHECK(params.responsiveness == 0.25f);
-    CHECK(params.parameterChangeGenerationNumber == 2);
+    CHECK_FALSE(manager.reloadFromConfigFile(2, people));
 
-    manager.updateFromConfigFile(3);
+    CHECK_FALSE(manager.reloadFromConfigFile(3, people));
     CHECK(params.responsiveness == 0.25f);
-    CHECK(params.parameterChangeGenerationNumber == 2);
 
-    manager.updateFromConfigFile(4);
+    CHECK(manager.reloadFromConfigFile(4, people));
     CHECK(params.responsiveness == 0.75f);
-    CHECK(params.parameterChangeGenerationNumber == 4);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager reports the final effective scheduled value",
+                 "[Application][ParamManager][Reload]")
+{
+    writeConfig("stepsPerGeneration = 2\n");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+
+    Grid grid;
+    People people{grid};
+    writeConfig(R"ini(
+        stepsPerGeneration@1 = 3
+        STEPSPERGENERATION = 4
+        challenge@1 = 99
+        population@1 = 100
+    )ini");
+
+    CHECK_FALSE(manager.reloadFromConfigFile(1, people));
+    CHECK(manager.getParamRef().stepsPerGeneration == 4);
+    CHECK(manager.getParamRef().challenge == 6);
+    CHECK(manager.getParamRef().population == 3000);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager reads edits to the registered config file",
@@ -238,12 +259,12 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing gener
     manager.setDefaults();
     manager.registerConfigFile(config.c_str());
 
-    REQUIRE_NOTHROW(manager.updateFromConfigFile(1));
+    Grid grid;
+    People people{grid};
+    CHECK_FALSE(manager.reloadFromConfigFile(1, people));
     CHECK(manager.getParamRef().responsiveness == 0.25f);
-    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 0);
-    REQUIRE_NOTHROW(manager.updateFromConfigFile(2));
+    CHECK(manager.reloadFromConfigFile(2, people));
     CHECK(manager.getParamRef().responsiveness == 0.75f);
-    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 2);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific rate values without accepting junk",
@@ -534,13 +555,13 @@ TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengt
 
     SECTION("An equal-length population can switch")
     {
-        manager.reloadFromConfigFile(1, people);
+        CHECK(manager.reloadFromConfigFile(1, people));
         CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
     }
     SECTION("A mixed-length population keeps Jaro-Winkler")
     {
         people[2].genome->add(gene);
-        manager.reloadFromConfigFile(1, people);
+        CHECK_FALSE(manager.reloadFromConfigFile(1, people));
         CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::JaroWinkler);
     }
 }
@@ -719,6 +740,33 @@ TEST_CASE_METHOD(ConfigFixture, "A positive video window includes startup and fo
     CHECK(output.videos == std::vector<unsigned>{0, 1, 4, 5});
     const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
         {0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 4}, {1, 4}, {2, 4}, {0, 5}, {1, 5}, {2, 5},
+    };
+    CHECK(output.frames == expectedFrames);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Rejected and unchanged scheduled settings leave the video window alone",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        maxGenerations = 11
+        videoStride = 20
+        videoSaveFirstFrames = 1
+        stepsPerGeneration@3 = 2
+        population@4 = 100
+        challenge@6 = 99
+        numThreads@7 = invalid
+        stepsPerGeneration@8 = 3
+        population@8 = 100
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 11);
+    CHECK(output.videos == std::vector<unsigned>{0, 1, 8, 9});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
+        {0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 8}, {1, 8}, {2, 8}, {0, 9}, {1, 9}, {2, 9},
     };
     CHECK(output.frames == expectedFrames);
 }

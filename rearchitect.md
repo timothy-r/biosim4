@@ -18,17 +18,12 @@
 
     * Individual
         * Individual::getSensor method to People class?
-        * Individual::createWiringFromGenome - move to a builder / factory?
 
 # application
 
-* classes / code
-    * `Simulation::spawnNewGeneration()`
-        * convert to a world builder class - build grid, creates a population
-
-* Audit how `Params` is used to share state across the application and presentation.
-    * Audit the remaining configuration consumers for runtime values and give each an explicit owner.
-    * Replace long-lived references to `Params` with the specific settings or values each consumer needs. Verify that configuration reloads still take effect at the intended generation.
+* Review how `Simulation` reads reloadable settings from `ParamManager`.
+    * `Params::startup` groups the settings fixed at initialization. Review the remaining settings by consumer and pass narrower values where it clarifies who owns them.
+    * Preserve the generation boundary for reloads. Output for the finished generation uses the outgoing settings. Parent selection and world rebuilding use the reloaded settings.
 
 # storage
 * save & load state?
@@ -41,7 +36,6 @@
 # Gene
 * add more methods at least
 
-* move Gene::makeRandomWeight to a Gene factory class, it's only used by makeRandomGene()
 # People & Grid
 
 * think about how People interacts with Grid and Individual

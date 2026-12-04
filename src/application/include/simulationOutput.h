@@ -8,7 +8,7 @@ namespace BS {
 
 class Grid;
 class People;
-struct Params;
+enum class GenomeComparisonMethod : unsigned;
 struct RandomUintGenerator;
 
 class SimulationOutput {
@@ -22,7 +22,8 @@ public:
     virtual void saveGenerationVideo(unsigned generation, const std::string &imageDir) = 0;
     virtual void updateGraphLog(const std::string &command) = 0;
     virtual void appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
-                                const People &people, const Params &params, RandomUintGenerator &generator) = 0;
+                                const People &people, const std::string &logDir,
+                                GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) = 0;
     virtual void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count) = 0;
 };
 

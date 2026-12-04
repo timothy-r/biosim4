@@ -675,7 +675,8 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     }
 
     std::cout << "Gen " << generation << ", " << parentGenomes.size() << " survivors" << std::endl;
-    output.appendEpochLog(generation, parentGenomes.size(), murderCount, people, params, generator);
+    output.appendEpochLog(generation, parentGenomes.size(), murderCount, people, params.logDir,
+                          params.genomeComparisonMethod, generator);
 
     // Now we have a container of zero or more parents' genomes
 

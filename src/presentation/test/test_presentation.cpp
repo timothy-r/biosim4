@@ -127,8 +127,8 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation resets and appends
     }
     RandomUintGenerator generator;
     generator.initialize(true, 12345);
-    presentation.appendEpochLog(0, 3, 0, people, params, generator);
-    presentation.appendEpochLog(1, 2, 1, people, params, generator);
+    presentation.appendEpochLog(0, 3, 0, people, params.logDir, params.genomeComparisonMethod, generator);
+    presentation.appendEpochLog(1, 2, 1, people, params.logDir, params.genomeComparisonMethod, generator);
 
     std::ifstream report(log);
     std::string line;
@@ -142,9 +142,7 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation resets and appends
 TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean genome length",
                  "[Presentation][SimulationPresentation][EpochLog]")
 {
-    params.population = 2;
-    params.genomeComparisonMethod = GenomeComparisonMethod::JaroWinkler;
-    people.init(params.population);
+    people.init(2);
     const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};
     people[1].genome = std::make_shared<Genome>();
     people[1].genome->add(gene);
@@ -154,7 +152,7 @@ TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean g
 
     RandomUintGenerator generator;
     generator.initialize(true, 12345);
-    presentation.appendEpochLog(0, 2, 0, people, params, generator);
+    presentation.appendEpochLog(0, 2, 0, people, params.logDir, GenomeComparisonMethod::JaroWinkler, generator);
 
     std::ifstream report(directory.path() / "epoch-log.txt");
     unsigned generation, survivors, murders;

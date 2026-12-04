@@ -11,7 +11,7 @@
 #include "../../common/include/random.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
-#include "../../application/include/params.h"
+
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.
@@ -211,21 +211,22 @@ static float averageGenomeLength(const People &people, unsigned populationSize, 
 // fed to graphlog.gp to produce a chart of the simulation progress.
 // ToDo: remove hardcoded filename.
 void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount,
-                    const People &people, const Params &params, RandomUintGenerator &generator)
+                    const People &people, const std::string &logDir,
+                    GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator)
 {
     std::ofstream foutput;
 
     if (generation == 0) {
-        foutput.open(params.logDir + "/epoch-log.txt");
+        foutput.open(logDir + "/epoch-log.txt");
         foutput.close();
     }
 
-    foutput.open(params.logDir + "/epoch-log.txt", std::ios::app);
+    foutput.open(logDir + "/epoch-log.txt", std::ios::app);
 
     if (foutput.is_open()) {
         foutput << generation << " " << numberSurvivors << " "
-                << people.geneticDiversity(params.genomeComparisonMethod, generator)
-                << " " << averageGenomeLength(people, params.population, generator) << " " << murderCount << std::endl;
+                << people.geneticDiversity(comparisonMethod, generator)
+                << " " << averageGenomeLength(people, people.populationSize(), generator) << " " << murderCount << std::endl;
     } else {
         assert(false);
     }

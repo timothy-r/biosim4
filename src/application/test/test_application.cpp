@@ -322,8 +322,8 @@ public:
         unsigned deaths;
         unsigned firstIndividualAge;
         unsigned population;
-        unsigned challenge;
         GenomeComparisonMethod comparisonMethod;
+        std::string logDir;
         bool mixedGenomeLengths;
         float geneticDiversity;
     };
@@ -353,17 +353,19 @@ public:
     }
 
     void appendEpochLog(unsigned generation, unsigned survivors, unsigned deaths,
-                        const People &people, const Params &params, RandomUintGenerator &generator) override
+                        const People &people, const std::string &logDir,
+                        GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) override
     {
         const auto firstLength = people[1].genome->size();
         bool mixedGenomeLengths = false;
-        for (unsigned index = 2; index <= params.population; ++index) {
+        const auto population = people.populationSize();
+        for (unsigned index = 2; index <= population; ++index) {
             mixedGenomeLengths |= (people[index].genome->size() != firstLength);
         }
         auto samplingGenerator = generator;
-        const auto diversity = people.geneticDiversity(params.genomeComparisonMethod, samplingGenerator);
-        epochs.push_back({generation, survivors, deaths, people[1].age, params.population,
-                          params.challenge, params.genomeComparisonMethod, mixedGenomeLengths, diversity});
+        const auto diversity = people.geneticDiversity(comparisonMethod, samplingGenerator);
+        epochs.push_back({generation, survivors, deaths, people[1].age, population,
+                          comparisonMethod, logDir, mixedGenomeLengths, diversity});
     }
 
     void displaySampleGenomes(const People &, unsigned population, unsigned count) override
@@ -723,9 +725,33 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation keeps the active challenge when a sc
     REQUIRE_NOTHROW(run(simulation));
 
     REQUIRE(output.epochs.size() == 3);
-    CHECK(output.epochs[0].challenge == 7);
-    CHECK(output.epochs[1].challenge == 40);
-    CHECK(output.epochs[2].challenge == 40);
+    // The migration challenge admits everyone. The center challenge admits a subset.
+    CHECK(output.epochs[0].survivors == output.initialPopulation);
+    CHECK(output.epochs[1].survivors < output.initialPopulation);
+    CHECK(output.epochs[2].survivors < output.initialPopulation);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Epoch logging receives settings reloaded at the generation boundary",
+                 "[Application][Simulation][EpochLog][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        logDir = initial-logs
+        logDir@2 = reloaded-logs
+        genomeComparisonMethod = 1
+        genomeComparisonMethod@2 = 2
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs[0].logDir == "initial-logs");
+    CHECK(output.epochs[0].comparisonMethod == GenomeComparisonMethod::HammingBits);
+    for (unsigned index : {1U, 2U}) {
+        CAPTURE(index);
+        CHECK(output.epochs[index].logDir == "reloaded-logs");
+        CHECK(output.epochs[index].comparisonMethod == GenomeComparisonMethod::HammingBytes);
+    }
 }
 
 TEST_CASE_METHOD(ConfigFixture, "A zero video window follows only the stride after a reload",

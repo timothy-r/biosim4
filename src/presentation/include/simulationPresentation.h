@@ -18,7 +18,8 @@ public:
     void saveGenerationVideo(unsigned generation, const std::string &imageDir) override;
     void updateGraphLog(const std::string &command) override;
     void appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
-                        const People &people, const Params &params, RandomUintGenerator &generator) override;
+                        const People &people, const std::string &logDir,
+                        GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) override;
     void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count) override;
 
 private:

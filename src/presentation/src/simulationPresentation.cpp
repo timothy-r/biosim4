@@ -41,9 +41,10 @@ void SimulationPresentation::updateGraphLog(const std::string &command)
 }
 
 void SimulationPresentation::appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
-                                             const People &people, const Params &params, RandomUintGenerator &generator)
+                                             const People &people, const std::string &logDir,
+                                             GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator)
 {
-    BS::appendEpochLog(generation, survivors, murderCount, people, params, generator);
+    BS::appendEpochLog(generation, survivors, murderCount, people, logDir, comparisonMethod, generator);
 }
 
 void SimulationPresentation::displaySampleGenomes(const People &people, unsigned populationSize, unsigned count)

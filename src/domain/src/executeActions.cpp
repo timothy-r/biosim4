@@ -1,25 +1,28 @@
 // executeActions.cpp -- Executes the actions computed for a single simStep for a specified individual
 
-#include <iostream>
-#include <algorithm>
-#include <cmath>
-#include <array>
+#include "../include/executeActions.h"
+#include "../include/individual.h"
+#include "../include/people.h"
+#include "../include/signals.h"
+#include "../../common/include/dirFactory.h"
+#include "../../common/include/grid.h"
+#include "../../common/include/random.h"
+
 #include <cassert>
-#include "simulator.h"
-#include "omp.h"
-#include "common/include/dirFactory.h"
-#include "domain/include/action.h"
+#include <cmath>
 
 namespace BS {
+
+namespace {
 
 // Given a factor in the range 0.0..1.0, return a bool with the
 // probability of it being true proportional to factor. For example, if
 // factor == 0.2, then there is a 20% chance this function will
 // return true.
-bool prob2bool(float factor)
+bool prob2bool(float factor, RandomUintGenerator &generator)
 {
     assert(factor >= 0.0 && factor <= 1.0);
-    return (randomUint() / (float)RANDOM_UINT_MAX) < factor;
+    return (generator() / (float)RANDOM_UINT_MAX) < factor;
 }
 
 
@@ -27,12 +30,13 @@ bool prob2bool(float factor)
 // exponential curve. The steepness of the curve is determined by the K factor
 // which is a small positive integer. This tends to reduce the activity level
 // a bit (makes the people less reactive and jittery).
-float responseCurve(float r)
+float responseCurve(float r, float k)
 {
-    const float k = p.responsivenessCurveKFactor;
     return std::pow((r - 2.0), -2.0 * k) - std::pow(2.0, -2.0 * k) * (1.0 - r);
 }
 
+
+} // namespace
 
 /**********************************************************************************
 Action levels are driven by sensors or internal neurons as connected by an agent's
@@ -63,11 +67,13 @@ strong level, we do this:
          people.queueForDeath()
 
 The deferred movement and death queues will be emptied by the caller at the end of the
-simulator step by Simulation::endOfStep() in a single thread after all individuals have been
+simulation step in a single thread after all individuals have been
 evaluated multithreadedly.
 **********************************************************************************/
 
-void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels)
+void executeActions(Individual &indiv, const std::array<float, Action::NUM_ACTIONS> &actionLevels,
+                    const Grid &grid, People &people, Signals &signals, RandomUintGenerator &generator,
+                    unsigned responsivenessCurveKFactor, bool killEnabled)
 {
     // Only a subset of all possible actions might be enabled (i.e., compiled in).
     // This returns true if the specified action is enabled. See domain/include/action.h
@@ -77,7 +83,7 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
     indiv.applyInternalActions(actionLevels);
 
     // The remaining actions use responsiveness adjusted by the response curve.
-    float responsivenessAdjusted = responseCurve(indiv.responsiveness);
+    float responsivenessAdjusted = responseCurve(indiv.responsiveness, responsivenessCurveKFactor);
 
     // Emit signal0 - if this action value is below a threshold, nothing emitted.
     // Otherwise convert the action value to a probability of emitting one unit of
@@ -89,7 +95,7 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
         float level = actionLevels[Action::EMIT_SIGNAL0];
         level = (std::tanh(level) + 1.0) / 2.0; // convert to 0.0..1.0
         level *= responsivenessAdjusted;
-        if (level > emitThreshold && prob2bool(level)) {
+        if (level > emitThreshold && prob2bool(level, generator)) {
             signals.increment(0, indiv.loc);
         }
     }
@@ -97,12 +103,12 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
     // Kill forward -- if this action value is > threshold, value is converted to probability
     // of an attempted murder. Probabilities under the threshold are considered 0.0.
     // If this action neuron is enabled but not driven, the neighbors are safe.
-    if (isEnabled(Action::KILL_FORWARD) && p.killEnable) {
+    if (isEnabled(Action::KILL_FORWARD) && killEnabled) {
         constexpr float killThreshold = 0.5;  // 0.0..1.0; 0.5 is midlevel
         float level = actionLevels[Action::KILL_FORWARD];
         level = (std::tanh(level) + 1.0) / 2.0; // convert to 0.0..1.0
         level *= responsivenessAdjusted;
-        if (level > killThreshold && prob2bool((level - ACTION_MIN) / ACTION_RANGE)) {
+        if (level > killThreshold && prob2bool((level - ACTION_MIN) / ACTION_RANGE, generator)) {
             Coord otherLoc = indiv.loc + indiv.lastMoveDir;
             if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
                 Individual &indiv2 = people.getIndividual(otherLoc);
@@ -175,7 +181,7 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
 
     if (isEnabled(Action::MOVE_RANDOM)) {
         level = actionLevels[Action::MOVE_RANDOM];
-        offset = DirFactory::random8(randomUint).asNormalizedCoord();
+        offset = DirFactory::random8(generator).asNormalizedCoord();
         moveX += offset.x * level;
         moveY += offset.y * level;
     }
@@ -188,8 +194,8 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
     moveY *= responsivenessAdjusted;
 
     // The probability of movement along each axis is the absolute value
-    int16_t probX = (int16_t)prob2bool(std::abs(moveX)); // convert abs(level) to 0 or 1
-    int16_t probY = (int16_t)prob2bool(std::abs(moveY)); // convert abs(level) to 0 or 1
+    int16_t probX = (int16_t)prob2bool(std::abs(moveX), generator); // convert abs(level) to 0 or 1
+    int16_t probY = (int16_t)prob2bool(std::abs(moveY), generator); // convert abs(level) to 0 or 1
 
     // The direction of movement (if any) along each axis is the sign
     int16_t signumX = moveX < 0.0 ? -1 : 1;

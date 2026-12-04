@@ -76,14 +76,13 @@
     [x] genome-compare.cpp
     [x] factory / builders of the domain
 
-* move executeActions() to be an Individual class method
+* Apply internal actions in `Individual` and world actions through the domain `executeActions()` function.
 
 # application
 * classes / code
     * Simulator class
     * `Simulation::endOfStep()`
     * `Simulation::endOfGeneration()`
-    * executeActions.cpp
     * main.cpp
     * Params class
     * `Simulation::spawnNewGeneration()`

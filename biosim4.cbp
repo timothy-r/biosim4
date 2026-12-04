@@ -49,7 +49,8 @@
 		<Unit filename="src/basicTypes.cpp" />
 		<Unit filename="src/basicTypes.h" />
 		<Unit filename="src/createBarrier.cpp" />
-		<Unit filename="src/executeActions.cpp" />
+		<Unit filename="src/domain/src/executeActions.cpp" />
+		<Unit filename="src/domain/include/executeActions.h" />
 		<Unit filename="src/genome.cpp" />
 		<Unit filename="src/grid.cpp" />
 		<Unit filename="src/grid.h" />

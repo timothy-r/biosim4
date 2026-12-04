@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <omp.h>
 #include "analysis.h"
+#include "domain/include/executeActions.h"
 #include "domain/include/individualSensorContext.h"
 #include "simulation.h"
 #include "simulator.h"     // the simulator data structures
@@ -24,7 +25,6 @@
 namespace BS {
 
 extern void displaySampleGenomes(unsigned count);
-extern void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels);
 
 RandomUintGenerator randomUint;
 
@@ -86,7 +86,8 @@ void Simulation::stepIndividual(Individual &indiv, unsigned simStep)
         },
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
-    executeActions(indiv, actionLevels);
+    executeActions(indiv, actionLevels, grid, people, signals, randomUint,
+                   p.responsivenessCurveKFactor, p.killEnable);
 }
 
 

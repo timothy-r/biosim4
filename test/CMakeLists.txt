@@ -39,15 +39,14 @@ set(
     
     ../src/common/src/random.cpp
     ../src/common/src/dirFactory.cpp
-    ../src/executeActions.cpp
     ../src/simulationGeneration.cpp
     ../src/survival-criteria.cpp
-    test_executeActions.cpp
     test_generation.cpp
     
 
     ../src/domain/src/gene.cpp
     ../src/domain/src/connectionList.cpp
+    ../src/domain/src/executeActions.cpp
     ../src/domain/src/genomeBuilder.cpp
     ../src/domain/src/genome.cpp
     ../src/domain/src/individual.cpp
@@ -60,6 +59,7 @@ set(
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
     ../src/domain/test/test_connectionList.cpp
+    ../src/domain/test/test_executeActions.cpp
     ../src/domain/test/test_neuralNet.cpp
     ../src/domain/test/test_genomeBuilder.cpp
     ../src/domain/test/test_genome.cpp

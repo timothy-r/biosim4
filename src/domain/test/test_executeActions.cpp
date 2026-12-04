@@ -24,7 +24,7 @@ struct ActionWorld {
 
     ActionWorld()
     {
-        grid.init(1, 6, 5);
+        grid.init(6, 5);
         signals.init(1);
         people.init(1);
         generator.initialize(true, 12345);

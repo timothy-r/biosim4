@@ -11,9 +11,6 @@
                     * visitor.visit(Coord loc)
         * or a Grid iterator to iterate over points on the grid
 
-        * add layers to the Grid data type? - for use by signals
-            * Layer struct in signals is a variety of Grid
-
 # domain contains classes that form the domain model
 
 * Declare class responsibilities and the domain model first

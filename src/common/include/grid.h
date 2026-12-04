@@ -19,7 +19,7 @@ namespace BS {
     // Grid is a somewhat dumb 2D container of unsigned 16-bit values.
     // Grid understands that the elements are either EMPTY, BARRIER, or
     // otherwise an index value into the people container.
-    // The elements are allocated and cleared to EMPTY in the ctor.
+    // init() allocates the occupancy cells and clears them to EMPTY.
     // Prefer .at() and .set() for random element access. Or use Grid[x][y]
     // for direct access where the y index is the inner loop.
     // Element values are not otherwise interpreted by class Grid.
@@ -33,7 +33,7 @@ namespace BS {
 
             Grid();
 
-            void init(uint16_t layers, uint16_t sizeX, uint16_t sizeY);
+            void init(uint16_t sizeX, uint16_t sizeY);
             void zeroFill();
             
             uint16_t sizeX() const;
@@ -64,19 +64,6 @@ namespace BS {
             uint16_t at(uint16_t x, uint16_t y) const;
 
             /**
-             * access to layers
-             * consider naming layers using an enum
-             * eg signals = 1
-            */
-            bool hasLayer(uint16_t layerNum) const;
-
-            void incrementLayer(uint16_t layerNum, Coord loc);
-
-            uint8_t getLayerMagnitude(uint16_t layerNum, Coord loc) const;
- 
-            void fadeLayer(unsigned layerNum);
-
-            /**
              * Acces to grid
             */
             bool set(Coord loc, uint16_t val);
@@ -99,11 +86,7 @@ namespace BS {
             unsigned longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist) const;
 
         private:
-            // the base Grid data layer
             Layer data;
-            
-            // add support for layers above the base grid data
-            std::vector<Layer> layers;
 
             std::vector<Coord> barrierLocations;
             std::vector<Coord> barrierCenters;

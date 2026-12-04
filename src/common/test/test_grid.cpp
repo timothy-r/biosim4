@@ -13,7 +13,7 @@ namespace BS {
     TEST_CASE("Grid visits exactly the cells inside a circular neighborhood", "[Grid]")
     {
         Grid grid;
-        grid.init(0, 7, 5);
+        grid.init(7, 5);
         std::vector<Coord> visited;
         const auto record = [&visited](Coord cell) { visited.push_back(cell); };
 
@@ -63,10 +63,9 @@ namespace BS {
     TEST_CASE("TestGridSizes","[Grid]") {
         
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CHECK(sizeX == g.sizeX());
         CHECK(sizeY == g.sizeY());
@@ -85,10 +84,9 @@ TEST_CASE("TestDefaultGridIsEmpty","[Grid]") {
 TEST_CASE("TestGridIsInBounds","[Grid]") {
     
     Grid g = Grid();
-    uint16_t numLayers = 1;
     uint16_t sizeX = 128;
     uint16_t sizeY = 128;
-    g.init(numLayers, sizeX, sizeY);
+    g.init(sizeX, sizeY);
 
         Coord c1 = Coord(0, 0);
 
@@ -113,10 +111,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
 
     TEST_CASE("TestGridIsEmptyAt","[Grid]") {
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(0, 0);
         CHECK(g.isEmptyAt(c1));
@@ -132,10 +129,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
 
     TEST_CASE("TestGridIsBarrierAt","[Grid]") {
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(30, 70);
         CHECK_FALSE(g.isBarrierAt(c1));
@@ -147,10 +143,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
 
     TEST_CASE("TestGridIsOccupiedAt","[Grid]") {
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(100, 80);
         CHECK_FALSE(g.isOccupiedAt(c1));
@@ -166,11 +161,10 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
 
     TEST_CASE("TestGridIsBorder","[Grid]") {
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(0, 0);
         CHECK(g.isBorder(c1));
@@ -185,10 +179,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("TestSetBarrier","[Grid]") {
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(10, 10);
 
@@ -204,10 +197,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("TestSetBarrierFailsWhenOutOfBounds","[Grid]") {
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(200, 200);
 
@@ -220,10 +212,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("TestZeroFillClearsBarriers","[Grid]") {
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         Coord c1 = Coord(10, 10);
         g.setBarrier(c1);
@@ -241,10 +232,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("TestGetBarrierLocations","[Grid]") {
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CHECK(g.getBarrierLocations().empty());
 
@@ -256,10 +246,9 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("TestLongProbeBarrierFwd","[Grid]") {
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         std::vector<Dir> directions = {Compass::N, Compass::NE, Compass::NW, Compass::W,
         Compass::SW, Compass::S, Compass::SE, Compass::E};
@@ -280,94 +269,10 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
         //     Coord loc = {64,64};
         //     unsigned longProbeDist = 10;
 
-    TEST_CASE("TestGetLayerMagnitudeWithZeroLayers","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 0;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        Coord c1 = Coord(10, 10);
-        uint8_t mag = g.getLayerMagnitude(1, c1);
-        CHECK(0 == mag);
-    }
-
-    TEST_CASE("TestGetLayerMagnitude","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 1;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        Coord c1 = Coord(10, 10);
-        uint8_t mag = g.getLayerMagnitude(0, c1);
-        CHECK(0 == mag);
-    }
-
-    TEST_CASE("TestFadeLayerWithZeroLayers","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 0;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        g.fadeLayer(1);
-
-        Coord c1 = Coord(10, 10);
-        uint8_t mag = g.getLayerMagnitude(1, c1);
-        CHECK(0 == mag);
-    }
-
-    TEST_CASE("TestFadeLayer","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 1;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        g.fadeLayer(1);
-
-        Coord c1 = Coord(10, 10);
-        uint8_t mag = g.getLayerMagnitude(0, c1);
-        CHECK(0 == mag);
-    }
-
-    TEST_CASE("TestHasLayerZeroLayers","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 0;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        CHECK_FALSE(g.hasLayer(0));
-        CHECK_FALSE(g.hasLayer(1));
-        
-        CHECK_FALSE(g.hasLayer(10));
-    }
-
-    TEST_CASE("TestHasLayer","[Grid]") {
-
-        Grid g = Grid();
-        uint16_t numLayers = 1;
-        uint16_t sizeX = 128;
-        uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
-
-        CHECK(g.hasLayer(0));
-        CHECK_FALSE(g.hasLayer(1));
-        
-        CHECK_FALSE(g.hasLayer(10));
-    }
-
     TEST_CASE("A long barrier probe skips occupied cells", "[Grid][GridProbe]")
     {
         Grid grid;
-        grid.init(0, 8, 4);
+        grid.init(8, 4);
         REQUIRE(grid.set({2, 1}, 1));
         REQUIRE(grid.setBarrier({4, 1}));
 
@@ -379,7 +284,7 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("Population probes stop at the first agent", "[Grid][GridProbe]")
     {
         Grid grid;
-        grid.init(0, 8, 4);
+        grid.init(8, 4);
         REQUIRE(grid.set({4, 1}, 1));
         REQUIRE(grid.set({6, 1}, 2));
 
@@ -390,7 +295,7 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("Population probes return full range when blocked or facing out of bounds", "[Grid][GridProbe]")
     {
         Grid grid;
-        grid.init(0, 8, 4);
+        grid.init(8, 4);
         REQUIRE(grid.setBarrier({3, 1}));
         REQUIRE(grid.set({4, 1}, 1));
 
@@ -402,7 +307,7 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("Grid counts available cells and occupants independently of barriers", "[Grid][GridQueries]")
     {
         Grid grid;
-        grid.init(0, 4, 3);
+        grid.init(4, 3);
         REQUIRE(grid.set({0, 0}, 1));
         REQUIRE(grid.setBarrier({1, 1}));
         REQUIRE(grid.set({2, 0}, 2));
@@ -416,7 +321,7 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
     TEST_CASE("Grid finds the closest corner and the closest registered barrier center", "[Grid][GridQueries]")
     {
         Grid grid;
-        grid.init(0, 12, 8);
+        grid.init(12, 8);
         CHECK(grid.distanceToNearestCorner({10, 5}) == 2);
         CHECK(grid.distanceToNearestCorner({0, 7}) == 0);
         CHECK_FALSE(grid.distanceToNearestBarrierCenter({5, 2}).has_value());
@@ -427,22 +332,19 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
         CHECK(grid.distanceToNearestBarrierCenter({5, 2}) == 2U);
     }
 
-    TEST_CASE("Reinitializing a Grid clears occupants, signals, and barrier metadata", "[Grid]")
+    TEST_CASE("Reinitializing a Grid clears occupants and barrier metadata", "[Grid]")
     {
         Grid grid;
-        grid.init(2, 8, 4);
+        grid.init(8, 4);
         REQUIRE(grid.setBarrier({7, 3}));
         REQUIRE(grid.addBarrierCenter({7, 3}));
         REQUIRE(grid.set({0, 0}, 1));
-        grid.incrementLayer(0, {0, 0});
 
-        grid.init(1, 3, 5);
+        grid.init(3, 5);
 
         CHECK(grid.sizeX() == 3);
         CHECK(grid.sizeY() == 5);
         CHECK(grid.isEmptyAt({0, 0}));
-        CHECK(grid.getLayerMagnitude(0, {0, 0}) == 0);
-        CHECK_FALSE(grid.hasLayer(1));
         CHECK(grid.getBarrierLocations().empty());
         CHECK(grid.getBarrierCenters().empty());
     }

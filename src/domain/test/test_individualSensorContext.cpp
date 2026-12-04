@@ -9,7 +9,7 @@ namespace {
 
 class SensorFixture {
 public:
-    SensorFixture() { grid.init(0, 7, 5); }
+    SensorFixture() { grid.init(7, 5); }
 
     Grid grid;
     const Coord center{3, 2};
@@ -35,7 +35,7 @@ TEST_CASE_METHOD(SensorFixture, "Population density normalizes by the in-bounds 
 TEST_CASE_METHOD(SensorFixture, "Short barrier sensors preserve the scan direction and neutral open space",
                  "[IndividualSensorContext][GridQueries]")
 {
-    grid.init(0, 9, 4);
+    grid.init(9, 4);
     context.shortProbeBarrierDistance = 3;
     REQUIRE(grid.setBarrier({5, 1}));
     REQUIRE(grid.set({3, 1}, 1));

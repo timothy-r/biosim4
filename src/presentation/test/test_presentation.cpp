@@ -56,7 +56,7 @@ public:
         params.population = 3;
         params.logDir = directory.path().string();
         params.imageDir = params.logDir;
-        grid.init(params.signalLayers, params.sizeX, params.sizeY);
+        grid.init(params.sizeX, params.sizeY);
         people.init(params.population);
 
         auto genome = std::make_shared<Genome>();

@@ -10,7 +10,7 @@ TEST_CASE("Signals spread, saturate, and decay on their own layer", "[Signals]")
     constexpr uint16_t width = 5;
     constexpr uint16_t height = 3;
     Grid grid;
-    grid.init(0, width, height);
+    grid.init(width, height);
     Signals signals{grid};
     signals.init(2);
     const Coord corner{0, 0};
@@ -66,12 +66,12 @@ TEST_CASE("Signals spread, saturate, and decay on their own layer", "[Signals]")
 TEST_CASE("Each Signals instance uses its own grid and layers", "[Signals]")
 {
     Grid firstGrid;
-    firstGrid.init(0, 5, 3);
+    firstGrid.init(5, 3);
     Signals first{firstGrid};
     first.init(1);
 
     Grid secondGrid;
-    secondGrid.init(0, 3, 5);
+    secondGrid.init(3, 5);
     Signals second{secondGrid};
     second.init(1);
 
@@ -98,10 +98,54 @@ TEST_CASE("Each Signals instance uses its own grid and layers", "[Signals]")
     CHECK(first.getMagnitude(0, firstSource) == 2);
 }
 
+TEST_CASE("Clearing occupancy and resetting signal layers are independent operations", "[Signals][SignalStorage]")
+{
+    Grid grid;
+    grid.init(5, 3);
+    Signals signals{grid};
+    signals.init(2);
+    const Coord cell{2, 1};
+
+    REQUIRE(grid.set(cell, 1));
+    signals.increment(0, cell);
+    signals.increment(1, cell);
+    grid.zeroFill();
+    CHECK(grid.isEmptyAt(cell));
+    CHECK(signals.getMagnitude(0, cell) == 3);
+    CHECK(signals.getMagnitude(1, cell) == 3);
+
+    REQUIRE(grid.set(cell, 1));
+    signals.zeroFill();
+    CHECK(grid.at(cell) == 1);
+    CHECK(signals.getMagnitude(0, cell) == 0);
+    CHECK(signals.getMagnitude(1, cell) == 0);
+}
+
+TEST_CASE("Reinitializing Signals fits the current grid and clears the previous magnitudes",
+          "[Signals][SignalStorage]")
+{
+    Grid grid;
+    grid.init(5, 3);
+    Signals signals{grid};
+    signals.init(2);
+    signals.increment(1, {2, 1});
+
+    grid.init(3, 5);
+    signals.init(2);
+
+    REQUIRE(signals[1].size() == grid.sizeX());
+    REQUIRE(signals[1][0].size() == grid.sizeY());
+    CHECK(signals.getMagnitude(1, {2, 1}) == 0);
+    CHECK(signals.getMagnitude(1, {2, 4}) == 0);
+    signals.increment(1, {2, 4});
+    CHECK(signals.getMagnitude(1, {2, 4}) == 3);
+    CHECK(signals.getMagnitude(0, {2, 4}) == 0);
+}
+
 TEST_CASE("Concurrent signal emissions preserve every increment", "[Signals]")
 {
     Grid grid;
-    grid.init(0, 5, 5);
+    grid.init(5, 5);
     Signals signals{grid};
     signals.init(1);
 

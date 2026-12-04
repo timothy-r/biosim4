@@ -11,10 +11,9 @@ namespace BS {
     TEST_CASE("TestCircleVisit","[CreateGridBarrierVisitor]") {
         
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CreateGridBarrierVisitor visitor = CreateGridBarrierVisitor(g);
 
@@ -34,10 +33,9 @@ namespace BS {
     TEST_CASE("TestCircleVisitRespectsGridBounds","[CreateGridBarrierVisitor]") {
         
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CreateGridBarrierVisitor visitor = CreateGridBarrierVisitor(g);
         
@@ -58,10 +56,9 @@ namespace BS {
     TEST_CASE("TestRectangleVisit","[CreateGridBarrierVisitor]") {
         
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CreateGridBarrierVisitor visitor = CreateGridBarrierVisitor(g);
 
@@ -84,10 +81,9 @@ namespace BS {
     TEST_CASE("TestRectangleVisitRespectsGridBounds","[CreateGridBarrierVisitor]") {
         
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         CreateGridBarrierVisitor visitor = CreateGridBarrierVisitor(g);
         

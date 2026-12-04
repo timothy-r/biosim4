@@ -37,7 +37,7 @@ void Simulation::initializeWorld()
     generators.resize(params.numThreads);
     generators.front().initialize(params.deterministic, params.RNGSeed);
 
-    grid.init(params.signalLayers, params.sizeX, params.sizeY);
+    grid.init(params.sizeX, params.sizeY);
     signals.init(params.signalLayers);
     people.init(params.population);
     output.startWorld(grid, people, params);

@@ -66,7 +66,7 @@ namespace BS {
         genome->add(Gene{SENSOR, POPULATION, ACTION, MOVE_RL, 8192});
 
         Grid grid;
-        grid.init(0, 9, 5);
+        grid.init(9, 5);
         grid.set(Coord{2, 3}, 1);
         Individual individual;
         individual.initialize(1, Coord{2, 3}, genome, Dir{}, 4, 1);
@@ -97,7 +97,7 @@ namespace BS {
         genome->add(Gene{SENSOR, SIGNAL0_FWD, ACTION, MOVE_Y, 8192});
 
         Grid grid;
-        grid.init(0, 7, 5);
+        grid.init(7, 5);
         const Coord center{3, 2};
         const Coord east{4, 2};
         grid.set(center, 1);

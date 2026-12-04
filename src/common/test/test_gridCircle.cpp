@@ -20,7 +20,7 @@ public:
 TEST_CASE("GridCircle visits exactly the cells inside the circle on a rectangular grid", "[GridCircle]")
 {
     Grid grid;
-    grid.init(0, 6, 4);
+    grid.init(6, 4);
     GridCircle circle(grid, {3, 2}, 1.0f);
     RecordingVisitor visitor;
 
@@ -33,7 +33,7 @@ TEST_CASE("GridCircle visits exactly the cells inside the circle on a rectangula
 TEST_CASE("A circle from GridShapeFactory clips correctly at the origin", "[GridCircle][GridShapeFactory]")
 {
     Grid grid;
-    grid.init(0, 6, 4);
+    grid.init(6, 4);
     const auto circle = GridShapeFactory::createGridCircle(grid, {0, 0}, 1.5f);
     RecordingVisitor visitor;
 
@@ -47,7 +47,7 @@ TEST_CASE("A rectangle from GridShapeFactory includes both endpoints and clips a
           "[GridRectangle][GridShapeFactory]")
 {
     Grid grid;
-    grid.init(0, 4, 3);
+    grid.init(4, 3);
     const auto rectangle = GridShapeFactory::createGridRectangle(grid, {-1, 1}, {2, 4});
     RecordingVisitor visitor;
 
@@ -60,7 +60,7 @@ TEST_CASE("A rectangle from GridShapeFactory includes both endpoints and clips a
 TEST_CASE("A zero-radius GridCircle visits only its center", "[GridCircle]")
 {
     Grid grid;
-    grid.init(0, 6, 4);
+    grid.init(6, 4);
     GridCircle circle(grid, {2, 1}, 0.0f);
     RecordingVisitor visitor;
 

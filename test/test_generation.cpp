@@ -284,9 +284,9 @@ TEST_CASE_METHOD(GenerationFixture, "Spawn headings use the builder's seeded gen
 {
     resetWorld();
     Grid firstGrid;
-    firstGrid.init(0, 5, 3);
+    firstGrid.init(5, 3);
     Grid secondGrid;
-    secondGrid.init(0, 5, 3);
+    secondGrid.init(5, 3);
 
     RandomUintGenerator firstGenerator;
     firstGenerator.initialize(true, 12345);
@@ -442,7 +442,7 @@ TEST_CASE_METHOD(GenerationFixture, "Survival criteria use the initialized grid 
     resetWorld();
     REQUIRE(params.sizeX == 12);
     REQUIRE(params.sizeY == 8);
-    grid.init(params.signalLayers, 8, 6);
+    grid.init(8, 6);
 
     auto &individual = people[1];
     individual.alive = true;

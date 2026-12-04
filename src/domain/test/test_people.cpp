@@ -12,7 +12,7 @@ namespace BS {
 TEST_CASE("Draining the move queue keeps grid occupancy and individuals in sync", "[People]")
 {
     Grid grid;
-    grid.init(0, 5, 4);
+    grid.init(5, 4);
     People people{grid};
     people.init(2);
 
@@ -65,7 +65,7 @@ TEST_CASE("Draining the move queue keeps grid occupancy and individuals in sync"
 TEST_CASE("People finds only a living individual at the requested coordinate", "[People][AgentLookup]")
 {
     Grid grid;
-    grid.init(0, 5, 4);
+    grid.init(5, 4);
     People people{grid};
     people.init(2);
 
@@ -108,7 +108,7 @@ TEST_CASE("People finds only a living individual at the requested coordinate", "
 TEST_CASE("Out-of-bounds moves leave the agent and its occupied cell in place", "[People][AgentMovement]")
 {
     Grid grid;
-    grid.init(0, 5, 4);
+    grid.init(5, 4);
     People people{grid};
     people.init(1);
 
@@ -144,7 +144,7 @@ TEST_CASE("A queued move cannot clear a source cell that now belongs to another 
           "[People][AgentMovement]")
 {
     Grid grid;
-    grid.init(0, 5, 4);
+    grid.init(5, 4);
     People people{grid};
     people.init(2);
 
@@ -174,12 +174,12 @@ TEST_CASE("A queued move cannot clear a source cell that now belongs to another 
 TEST_CASE("Each population drains its own queues against its own grid", "[People]")
 {
     Grid firstGrid;
-    firstGrid.init(0, 5, 4);
+    firstGrid.init(5, 4);
     People firstPopulation{firstGrid};
     firstPopulation.init(1);
 
     Grid secondGrid;
-    secondGrid.init(0, 5, 4);
+    secondGrid.init(5, 4);
     People secondPopulation{secondGrid};
     secondPopulation.init(1);
 
@@ -222,7 +222,7 @@ TEST_CASE("Each population drains its own queues against its own grid", "[People
 TEST_CASE("People handles deferred deaths and supports const lookups", "[People]")
 {
     Grid grid;
-    grid.init(0, 5, 4);
+    grid.init(5, 4);
     People people{grid};
     people.init(2);
 

@@ -178,7 +178,7 @@ std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned
             return { false, 0.0 };
         }
 
-    // This challenge is handled in endOfSimStep(), where individuals may die
+    // This challenge is handled in Simulation::endOfStep(), where individuals may die
     // at the end of any sim step. There is nothing else to do here at the
     // end of a generation. All remaining alive become parents.
     case CHALLENGE_RADIOACTIVE_WALLS:
@@ -197,7 +197,7 @@ std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned
             }
         }
 
-    // This challenge is partially handled in endOfSimStep(), where individuals
+    // This challenge is partially handled in Simulation::endOfStep(), where individuals
     // that are touching a wall are flagged in their Individual record. They are
     // allowed to continue living. Here at the end of the generation, any that
     // never touch a wall will die. All that touched a wall at any time during

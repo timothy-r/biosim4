@@ -238,7 +238,7 @@ void ImageWriter::saveFrameThread()
         }
 
         // save image frame
-        saveOneFrameImmed(imageWriter.data);
+        saveOneFrameImmed(data);
 
         //std::cout << "Image writer thread waiting..." << std::endl;
         //std::this_thread::sleep_for(std::chrono::seconds(2));

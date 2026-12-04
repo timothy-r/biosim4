@@ -81,12 +81,12 @@
 # application
 * classes / code
     * Simulator class
-    * endOfSimStep.cpp
-    * endOfGeneration.cpp
+    * `Simulation::endOfStep()`
+    * `Simulation::endOfGeneration()`
     * executeActions.cpp
     * main.cpp
     * Params class
-    * spawnNewGeneration.cpp
+    * `Simulation::spawnNewGeneration()`
         * convert to a world builder class - build grid, creates a population
     * survival-criteria.cpp??
         * move the grid logic into Grid class, eg is a location inside a Grid area
@@ -139,7 +139,7 @@
 
 * grid is used directly to understand the game area
 
-* spawnNewGeneration should be a People method? or a builder class method?
+* `Simulation::spawnNewGeneration()` selects survivors and starts the next generation.
 
 * People::drainMoveQueue
 

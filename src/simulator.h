@@ -46,7 +46,6 @@ extern People people;   // container of all the individuals
 
 extern RandomUintGenerator randomUint;
 #pragma omp threadprivate(randomUint)
-extern void simulator(int argc, char **argv);
 
 } // end namespace BS
 

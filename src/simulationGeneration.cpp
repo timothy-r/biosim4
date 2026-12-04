@@ -1,10 +1,11 @@
-// spawnNewGeneration.cpp
+// Generation lifecycle methods for Simulation.
 
 #include <iostream>
 #include <fstream>
 #include <vector>
 #include <algorithm>
 #include <cassert>
+#include "simulation.h"
 #include "simulator.h"
 #include "common/include/gridBuilder.h"
 #include "domain/include/genomeBuilder.h"
@@ -18,7 +19,7 @@ extern std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, u
 // Requires that the grid, signals, and people containers have been allocated.
 // This will erase the grid and signal layers, then create a new population in
 // the people container at random locations with random genomes.
-void initializeGeneration0()
+void Simulation::initializeRandomPopulation()
 {
     // The grid has already been allocated, just clear and reuse it
     grid.zeroFill();
@@ -78,7 +79,7 @@ void initializeGeneration0()
 // people containers have been allocated. This will erase the grid and signal
 // layers, then create a new population in the people container with random
 // locations and genomes derived from the container of parent genomes.
-void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes, unsigned generation)
+void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes)
 {
     // extern Genome generateChildGenome(const std::vector<Genome> &parentGenomes);
 
@@ -129,7 +130,7 @@ void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentG
 // nets instead of rebuilding them.
 // Returns number of survivor-reproducers.
 // Must be called in single-thread mode between generations.
-unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
+unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount)
 {
     unsigned sacrificedCount = 0; // for the altruism challenge
 
@@ -246,11 +247,11 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
 
     if (!parentGenomes.empty()) {
         // Spawn a new generation
-        initializeNewGeneration(parentGenomes, generation + 1);
+        initializeNewGeneration(parentGenomes);
     } else {
         // Special case: there are no surviving parents: start the simulation over
         // from scratch with randomly-generated genomes
-        initializeGeneration0();
+        initializeRandomPopulation();
     }
 
     return parentGenomes.size();

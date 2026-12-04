@@ -48,8 +48,6 @@ private:
     unsigned skippedFrames;
 };
 
-extern ImageWriter imageWriter;
-
 } // end namespace BS
 
 #endif // IMAGEWRITER_H_INCLUDED

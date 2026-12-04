@@ -63,7 +63,7 @@ strong level, we do this:
          people.queueForDeath()
 
 The deferred movement and death queues will be emptied by the caller at the end of the
-simulator step by endOfSimStep() in a single thread after all individuals have been
+simulator step by Simulation::endOfStep() in a single thread after all individuals have been
 evaluated multithreadedly.
 **********************************************************************************/
 

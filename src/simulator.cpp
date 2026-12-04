@@ -1,7 +1,6 @@
 // simulator.cpp - Main thread
 
-// This file contains simulator(), the top-level entry point of the simulator.
-// simulator() is called from main.cpp with a copy of argc and argv.
+// main.cpp calls Simulation::run() with the command-line arguments.
 // If there is no command line argument, the simulator will read the default
 // config file ("biosim4.ini" in the current directory) to get the simulation
 // parameters for this run. If there are one or more command line args, then
@@ -12,30 +11,26 @@
 #include <iostream>
 #include <chrono>
 #include <cassert>
+#include <cmath>
+#include <cstdlib>
 #include <utility>
 #include <algorithm>
 #include <omp.h>
 #include "analysis.h"
 #include "domain/include/individualSensorContext.h"
+#include "simulation.h"
 #include "simulator.h"     // the simulator data structures
-#include "imageWriter.h"   // this is for generating the movies
 
 namespace BS {
 
-extern void initializeGeneration0();
-extern unsigned spawnNewGeneration(unsigned generation, unsigned murderCount);
 extern void displaySampleGenomes(unsigned count);
 extern void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels);
-extern void endOfSimStep(unsigned simStep, unsigned generation);
-extern void endOfGeneration(unsigned generation);
 
 RandomUintGenerator randomUint;
 
-RunMode runMode = RunMode::STOP;
 Grid grid;        // The 2D world where the creatures live
 Signals signals{grid};  // A 2D array of pheromones that overlay the world grid
 People people{grid};      // The container of all the individuals in the population
-ImageWriter imageWriter; // This is for generating the movies
 
 // The paramManager maintains a private copy of the parameter values, and a copy
 // is available read-only through global variable p. Although this is not
@@ -69,7 +64,7 @@ The other important variables are:
          For many simulation scenarios, this matches our indiv.age member.
     randomUint - global random number generator, a private instance is given to each thread
 **********************************************************************************************/
-void simStepOneIndiv(Individual &indiv, unsigned simStep)
+void Simulation::stepIndividual(Individual &indiv, unsigned simStep)
 {
     ++indiv.age; // for this implementation, tracks simStep
     const IndividualSensorContext sensorContext{
@@ -92,6 +87,107 @@ void simStepOneIndiv(Individual &indiv, unsigned simStep)
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
     executeActions(indiv, actionLevels);
+}
+
+
+/*
+At the end of each sim step, this function is called in single-thread
+mode to take care of several things:
+
+1. We may kill off some agents if a "radioactive" scenario is in progress.
+2. We may flag some agents as meeting some challenge criteria, if such
+   a scenario is in progress.
+3. We then drain the deferred death queue.
+4. We then drain the deferred movement queue.
+5. We fade the signal layer(s) (pheromones).
+6. We save the resulting world condition as a single image frame (if
+   p.saveVideo is true).
+*/
+
+void Simulation::endOfStep(unsigned simStep, unsigned generation)
+{
+    if (p.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
+        // During the first half of the generation, the west wall is radioactive,
+        // where X == 0. In the last half of the generation, the east wall is
+        // radioactive, where X = the area width - 1. There's an exponential
+        // falloff of the danger, falling off to zero at the arena half line.
+        int16_t radioactiveX = (simStep < p.stepsPerGeneration / 2) ? 0 : p.sizeX - 1;
+
+        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+            Individual &indiv = people[index];
+            if (indiv.alive) {
+                int16_t distanceFromRadioactiveWall = std::abs(indiv.loc.x - radioactiveX);
+                if (distanceFromRadioactiveWall < p.sizeX / 2) {
+                    float chanceOfDeath = 1.0 / distanceFromRadioactiveWall;
+                    if (randomUint() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
+                        people.queueForDeath(indiv);
+                    }
+                }
+            }
+        }
+    }
+
+    // If the individual is touching any wall, we set its challengeFlag to true.
+    // At the end of the generation, all those with the flag true will reproduce.
+    if (p.challenge == CHALLENGE_TOUCH_ANY_WALL) {
+        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+            Individual &indiv = people[index];
+            if (indiv.loc.x == 0 || indiv.loc.x == p.sizeX - 1
+             || indiv.loc.y == 0 || indiv.loc.y == p.sizeY - 1) {
+                indiv.challengeBits = true;
+            }
+        }
+    }
+
+    // If this challenge is enabled, the individual gets a bit set in their challengeBits
+    // member if they are within a specified radius of a barrier center. They have to
+    // visit the barriers in sequential order.
+    if (p.challenge == CHALLENGE_LOCATION_SEQUENCE) {
+        float radius = 9.0;
+        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+            Individual &indiv = people[index];
+            for (unsigned n = 0; n < grid.getBarrierCenters().size(); ++n) {
+                unsigned bit = 1 << n;
+                if ((indiv.challengeBits & bit) == 0) {
+                    if ((indiv.loc - grid.getBarrierCenters()[n]).length() <= radius) {
+                        indiv.challengeBits |= bit;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    people.drainDeathQueue();
+    people.drainMoveQueue();
+    signals.fade(0); // takes layerNum  todo!!!
+
+    // saveVideoFrameSync() is the synchronous version of saveVideFrame()
+    if (p.saveVideo &&
+                ((generation % p.videoStride) == 0
+                 || generation <= p.videoSaveFirstFrames
+                 || (generation >= p.parameterChangeGenerationNumber
+                     && generation <= p.parameterChangeGenerationNumber + p.videoSaveFirstFrames))) {
+        if (!imageWriter.saveVideoFrameSync(simStep, generation)) {
+            std::cout << "imageWriter busy" << std::endl;
+        }
+    }
+}
+
+
+void Simulation::endOfGeneration(unsigned generation)
+{
+    if (p.saveVideo &&
+                ((generation % p.videoStride) == 0
+                 || generation <= p.videoSaveFirstFrames
+                 || (generation >= p.parameterChangeGenerationNumber
+                     && generation <= p.parameterChangeGenerationNumber + p.videoSaveFirstFrames))) {
+        imageWriter.saveGenerationVideo(generation);
+    }
+
+    if (p.updateGraphLog && (generation == 1 || ((generation % p.updateGraphLogStride) == 0))) {
+        [[maybe_unused]] const int status = std::system(p.graphLogUpdateCommand.c_str());
+    }
 }
 
 
@@ -121,11 +217,11 @@ The important simulator-wide variables are:
 
 The threads are:
     main thread - simulator
-    simStepOneIndiv() - child threads created by the main simulator thread
+    stepIndividual() - called by the workers in the simulation loop
     imageWriter - saves image frames used to make a movie (possibly not threaded
         due to unresolved bugs when threaded)
 ********************************************************************************/
-void simulator(int argc, char **argv)
+void Simulation::run(int argc, char **argv)
 {
     printSensorsActions(); // show the agents' capabilities
 
@@ -153,7 +249,7 @@ void simulator(int argc, char **argv)
     //unitTestGridVisitNeighborhood();
 
     unsigned generation = 0;
-    initializeGeneration0(); // starting population
+    initializeRandomPopulation();
     runMode = RunMode::RUN;
     unsigned murderCount;
 
@@ -173,7 +269,7 @@ void simulator(int argc, char **argv)
                 #pragma omp for schedule(auto)
                 for (unsigned indivIndex = 1; indivIndex <= p.population; ++indivIndex) {
                     if (people[indivIndex].alive) {
-                        simStepOneIndiv(people[indivIndex], simStep);
+                        stepIndividual(people[indivIndex], simStep);
                     }
                 }
 
@@ -182,7 +278,7 @@ void simulator(int argc, char **argv)
                 #pragma omp single
                 {
                     murderCount += people.deathQueueSize();
-                    endOfSimStep(simStep, generation);
+                    endOfStep(simStep, generation);
                 }
             }
 

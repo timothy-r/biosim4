@@ -16,9 +16,6 @@
 
 namespace BS {
 
-enum class RunMode { STOP, RUN, PAUSE, ABORT };
-extern RunMode runMode;
-
 // A private copy of Params is initialized by ParamManager::init(), then modified by
 // UI events by ParamManager::uiMonitor(). The main simulator thread can get an
 // updated, read-only, stable snapshot of Params with ParamManager::paramsSnapshot.

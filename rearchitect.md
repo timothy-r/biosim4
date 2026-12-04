@@ -2,7 +2,6 @@
 * code to interact with a 2d world
 
     * Grid? is this just a container?
-        * move global functions in getSensor.cpp to Grid class
         * move visitNeighborhood to a GridVisitor class & interface
             * https://refactoring.guru/design-patterns/visitor?
             * GridVisitor v = BarrierCreatorVisitor(Grid g)
@@ -40,9 +39,10 @@
 * classes / code
     * `Simulation::spawnNewGeneration()`
         * convert to a world builder class - build grid, creates a population
-    * `Simulation::passedSurvivalCriterion()`
-        * move the grid logic into Grid class, eg is a location inside a Grid area
-        * the application code is the parts that decide how to calculate if an individual survives
+
+* Audit how `Params` is used to share state across the application and presentation.
+    * Separate configuration settings from mutable run state, starting with `parameterChangeGenerationNumber`. Give each runtime value an explicit owner.
+    * Replace long-lived references to `Params` with the specific settings or values each consumer needs. Verify that configuration reloads still take effect at the intended generation.
 
 # storage
 * save & load state?

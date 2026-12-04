@@ -23,6 +23,7 @@ struct SimulationGenerationTestAccess {
     static constexpr unsigned touchWallChallenge = Simulation::CHALLENGE_TOUCH_ANY_WALL;
     static constexpr unsigned migrateChallenge = Simulation::CHALLENGE_MIGRATE_DISTANCE;
     static constexpr unsigned nearBarrierChallenge = Simulation::CHALLENGE_NEAR_BARRIER;
+    static constexpr unsigned pairsChallenge = Simulation::CHALLENGE_PAIRS;
 
     static std::pair<bool, float> survival(const Simulation &simulation, const Individual &individual,
                                            unsigned challenge)
@@ -499,6 +500,39 @@ TEST_CASE_METHOD(GenerationFixture, "Barrier survival uses the nearest center on
     individual.loc = {0, 7};
     CHECK_FALSE(SimulationGenerationTestAccess::survival(
         simulation, individual, SimulationGenerationTestAccess::nearBarrierChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Pairs survival requires a partner without other neighbors",
+                 "[Generation][Survival][GridQueries]")
+{
+    resetWorld();
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {4, 3};
+    REQUIRE(grid.set(individual.loc, 1));
+
+    bool qualifies = false;
+    SECTION("A lone agent has no partner") {}
+    SECTION("An isolated diagonal pair qualifies")
+    {
+        REQUIRE(grid.set({5, 4}, 2));
+        qualifies = true;
+    }
+    SECTION("A partner with another neighbor disqualifies the pair")
+    {
+        REQUIRE(grid.set({5, 3}, 2));
+        REQUIRE(grid.set({6, 3}, 3));
+    }
+    SECTION("An agent with two neighbors does not qualify")
+    {
+        REQUIRE(grid.set({4, 4}, 2));
+        REQUIRE(grid.set({5, 3}, 3));
+    }
+
+    const auto result = SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::pairsChallenge);
+    CHECK(result.first == qualifies);
+    CHECK(result.second == (qualifies ? 1.0f : 0.0f));
 }
 
 TEST_CASE_METHOD(GenerationFixture, "Migration survival scales distance from birth by the longer world dimension",

@@ -1,4 +1,5 @@
 // grid.cpp
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <cassert>
@@ -64,6 +65,48 @@ namespace BS {
                 }
             }
         }
+    }
+
+    Grid::NeighborhoodCounts Grid::countNeighborhood(Coord center, float radius) const
+    {
+        NeighborhoodCounts counts;
+        visitNeighborhood(center, radius, [&](Coord cell) {
+            ++counts.cells;
+            counts.occupied += isOccupiedAt(cell);
+        });
+        return counts;
+    }
+
+    std::size_t Grid::countEmptyCells() const
+    {
+        std::size_t count = 0;
+        for (unsigned x = 0; x < sizeX(); ++x) {
+            for (unsigned y = 0; y < sizeY(); ++y) {
+                count += at(x, y) == EMPTY;
+            }
+        }
+        return count;
+    }
+
+    unsigned Grid::distanceToNearestCorner(Coord loc) const
+    {
+        assert(sizeX() > 0 && sizeY() > 0);
+        const auto right = static_cast<int16_t>(sizeX() - 1);
+        const auto top = static_cast<int16_t>(sizeY() - 1);
+        return std::min({(Coord{0, 0} - loc).length(), (Coord{0, top} - loc).length(),
+                         (Coord{right, 0} - loc).length(), (Coord{right, top} - loc).length()});
+    }
+
+    std::optional<unsigned> Grid::distanceToNearestBarrierCenter(Coord loc) const
+    {
+        std::optional<unsigned> nearest;
+        for (Coord center : barrierCenters) {
+            const unsigned distance = (loc - center).length();
+            if (!nearest || distance < *nearest) {
+                nearest = distance;
+            }
+        }
+        return nearest;
     }
 
     bool Grid::isInBounds(int16_t x, uint16_t y) const
@@ -261,7 +304,7 @@ namespace BS {
     // If the distance to the border is less than the longProbeDist distance
     // and no barriers are found, returns longProbeDist.
     // Returns 0..longProbeDist.
-    unsigned Grid::longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist)
+    unsigned Grid::longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist) const
     {
         assert(longProbeDist > 0);
         unsigned count = 0;
@@ -279,53 +322,11 @@ namespace BS {
         }
     }
 
-    // Converts the number of locations (not including loc) to the next barrier location
-    // along opposite directions of the specified axis to the sensor range. If no barriers
-    // are found, the result is sensor mid-range. Ignores agents in the path.
-    float Grid::getShortProbeBarrierDistance(Coord loc0, Dir dir, unsigned probeDistance)
-    {
-        unsigned countFwd = 0;
-        unsigned countRev = 0;
-        Coord loc = loc0 + dir;
-        unsigned numLocsToTest = probeDistance;
-
-        // Scan positive direction
-        while (numLocsToTest > 0 && isInBounds(loc) && !isBarrierAt(loc)) {
-            ++countFwd;
-            loc = loc + dir;
-            --numLocsToTest;
-        }
-        if (numLocsToTest > 0 && !isInBounds(loc)) {
-            countFwd = probeDistance;
-        }
-
-        // Scan negative direction
-        numLocsToTest = probeDistance;
-        loc = loc0 - dir;
-
-        while (numLocsToTest > 0 && isInBounds(loc) && !isBarrierAt(loc)) {
-            ++countRev;
-            loc = loc - dir;
-            --numLocsToTest;
-        }
-
-        if (numLocsToTest > 0 && !isInBounds(loc)) {
-            countRev = probeDistance;
-        }
-
-        /**
-         * TODO: does this belong in Grid? and if not where?
-        */
-        float sensorVal = ((countFwd - countRev) + probeDistance); // convert to 0..2*probeDistance
-        sensorVal = (sensorVal / 2.0) / probeDistance; // convert to 0.0..1.0
-        return sensorVal;
-    }
-
     // Returns the number of locations to the next agent in the specified
     // direction, not including loc. If the probe encounters a boundary or a
     // barrier before reaching the longProbeDist distance, returns longProbeDist.
     // Returns 0..longProbeDist.
-    unsigned Grid::longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist)
+    unsigned Grid::longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist) const
     {
         assert(longProbeDist > 0);
         unsigned count = 0;

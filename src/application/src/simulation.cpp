@@ -12,7 +12,6 @@
 #include <chrono>
 #include <cassert>
 #include <cmath>
-#include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <stdexcept>
@@ -110,14 +109,12 @@ mode to take care of several things:
 
 void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
 {
-    const auto sizeX = grid.sizeX();
-    const auto sizeY = grid.sizeY();
-
     if (params.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
         // During the first half of the generation, the west wall is radioactive,
         // where X == 0. In the last half of the generation, the east wall is
         // radioactive, where X = the area width - 1. There's an exponential
         // falloff of the danger, falling off to zero at the arena half line.
+        const auto sizeX = grid.sizeX();
         int16_t radioactiveX = (simStep < params.stepsPerGeneration / 2) ? 0 : sizeX - 1;
 
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
@@ -139,8 +136,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
     if (params.challenge == CHALLENGE_TOUCH_ANY_WALL) {
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
-            if (indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
-             || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1) {
+            if (grid.isBorder(indiv.loc)) {
                 indiv.challengeBits = true;
             }
         }
@@ -205,12 +201,7 @@ void Simulation::prepareGeneration(RandomUintGenerator &generator)
     GridBuilder gridBuilder(generator);
     gridBuilder.createBarrier(grid, GridBuilder::barrierType(params.barrierType));
 
-    std::size_t availableCells = 0;
-    for (unsigned x = 0; x < grid.sizeX(); ++x) {
-        for (unsigned y = 0; y < grid.sizeY(); ++y) {
-            availableCells += grid.at(x, y) == Grid::EMPTY;
-        }
-    }
+    const auto availableCells = grid.countEmptyCells();
     if (params.population > availableCells) {
         throw std::invalid_argument("Population " + std::to_string(params.population)
                                     + " exceeds the " + std::to_string(availableCells)
@@ -354,12 +345,7 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
             constexpr float radius = 1.5f;
             constexpr unsigned minNeighbors = 2;
             constexpr unsigned maxNeighbors = 22;
-            unsigned occupiedCells = 0;
-            grid.visitNeighborhood(indiv.loc, radius, [&](Coord cell) {
-                if (grid.isOccupiedAt(cell)) {
-                    ++occupiedCells;
-                }
-            });
+            const auto occupiedCells = grid.countNeighborhood(indiv.loc, radius).occupied;
             return occupiedCells >= minNeighbors && occupiedCells <= maxNeighbors
                 ? std::pair<bool, float>{true, 1.0f}
                 : std::pair<bool, float>{false, 0.0f};
@@ -406,12 +392,7 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
             if (distance <= outerRadius) {
-                unsigned count = 0;
-                auto f = [&](Coord loc2){
-                    if (grid.isOccupiedAt(loc2)) ++count;
-                };
-
-                grid.visitNeighborhood(indiv.loc, innerRadius, f);
+                const auto count = grid.countNeighborhood(indiv.loc, innerRadius).occupied;
                 if (count >= minNeighbors && count <= maxNeighbors) {
                     return { true, 1.0 };
                 }
@@ -424,25 +405,10 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     case CHALLENGE_CORNER:
         {
             assert(sizeX == sizeY);
-            float radius = sizeX / 8.0;
-
-            float distance = (Coord(0, 0) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, 1.0 };
-            }
-            distance = (Coord(0, sizeY - 1) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, 1.0 };
-            }
-            distance = (Coord(sizeX - 1, 0) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, 1.0 };
-            }
-            distance = (Coord(sizeX - 1, sizeY - 1) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, 1.0 };
-            }
-            return { false, 0.0 };
+            const float radius = sizeX / 8.0;
+            return grid.distanceToNearestCorner(indiv.loc) <= radius
+                ? std::pair<bool, float>{true, 1.0f}
+                : std::pair<bool, float>{false, 0.0f};
         }
 
     // Survivors are those within the specified radius of any corner. The score
@@ -450,25 +416,11 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     case CHALLENGE_CORNER_WEIGHTED:
         {
             assert(sizeX == sizeY);
-            float radius = sizeX / 4.0;
-
-            float distance = (Coord(0, 0) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, (radius - distance) / radius };
-            }
-            distance = (Coord(0, sizeY - 1) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, (radius - distance) / radius };
-            }
-            distance = (Coord(sizeX - 1, 0) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, (radius - distance) / radius };
-            }
-            distance = (Coord(sizeX - 1, sizeY - 1) - indiv.loc).length();
-            if (distance <= radius) {
-                return { true, (radius - distance) / radius };
-            }
-            return { false, 0.0 };
+            const float radius = sizeX / 4.0;
+            const float distance = grid.distanceToNearestCorner(indiv.loc);
+            return distance <= radius
+                ? std::pair<bool, float>{true, (radius - distance) / radius}
+                : std::pair<bool, float>{false, 0.0f};
         }
 
     // This challenge is handled in Simulation::endOfStep(), where individuals may die
@@ -479,16 +431,9 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
 
     // Survivors are those touching any wall at the end of the generation
     case CHALLENGE_AGAINST_ANY_WALL:
-        {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1;
-
-            if (onEdge) {
-                return { true, 1.0 };
-            } else {
-                return { false, 0.0 };
-            }
-        }
+        return grid.isBorder(indiv.loc)
+            ? std::pair<bool, float>{true, 1.0f}
+            : std::pair<bool, float>{false, 0.0f};
 
     // This challenge is partially handled in Simulation::endOfStep(), where individuals
     // that are touching a wall are flagged in their Individual record. They are
@@ -520,62 +465,43 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those within radius of any barrier center. Weighted by distance.
     case CHALLENGE_NEAR_BARRIER:
         {
-            float radius;
-            //radius = 20.0;
-            radius = sizeX / 2;
-            //radius = sizeX / 4;
-
-            const std::vector<Coord> barrierCenters = grid.getBarrierCenters();
-            float minDistance = 1e8;
-            for (auto& center : barrierCenters) {
-                float distance = (indiv.loc - center).length();
-                if (distance < minDistance) {
-                    minDistance = distance;
-                }
+            const float radius = sizeX / 2;
+            const auto distance = grid.distanceToNearestBarrierCenter(indiv.loc);
+            if (distance && *distance <= radius) {
+                return { true, 1.0 - (*distance / radius) };
             }
-            if (minDistance <= radius) {
-                return { true, 1.0 - (minDistance / radius) };
-            } else {
-                return { false, 0.0 };
-            }
+            return { false, 0.0 };
         }
 
     // Survivors are those not touching a border and with exactly one neighbor which has no other neighbor
     case CHALLENGE_PAIRS:
         {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1;
-
-            if (onEdge) {
+            if (grid.isBorder(indiv.loc)) {
                 return { false, 0.0 };
             }
 
-            unsigned count = 0;
-            for (int16_t x = indiv.loc.x - 1; x <= indiv.loc.x + 1; ++x) {
-                for (int16_t y = indiv.loc.y - 1; y <= indiv.loc.y + 1; ++y) {
-                    Coord tloc = { x, y };
-                    if (tloc != indiv.loc && grid.isInBounds(tloc) && grid.isOccupiedAt(tloc)) {
-                        ++count;
-                        if (count == 1) {
-                            for (int16_t x1 = tloc.x - 1; x1 <= tloc.x + 1; ++x1) {
-                                for (int16_t y1 = tloc.y - 1; y1 <= tloc.y + 1; ++y1) {
-                                    Coord tloc1 = { x1, y1 };
-                                    if (tloc1 != tloc && tloc1 != indiv.loc && grid.isInBounds(tloc1) && grid.isOccupiedAt(tloc1)) {
-                                        return { false, 0.0 };
-                                    }
-                                }
-                            }
-                        } else {
-                            return { false, 0.0 };
-                        }
-                    }
+            constexpr float radius = 1.5f;
+            Coord partner{};
+            unsigned neighbors = 0;
+            grid.visitNeighborhood(indiv.loc, radius, [&](Coord cell) {
+                if (cell != indiv.loc && grid.isOccupiedAt(cell)) {
+                    partner = cell;
+                    ++neighbors;
                 }
-            }
-            if (count == 1) {
-                return { true, 1.0 };
-            } else {
+            });
+            if (neighbors != 1) {
                 return { false, 0.0 };
             }
+
+            bool partnerHasOtherNeighbors = false;
+            grid.visitNeighborhood(partner, radius, [&](Coord cell) {
+                if (cell != partner && cell != indiv.loc && grid.isOccupiedAt(cell)) {
+                    partnerHasOtherNeighbors = true;
+                }
+            });
+            return partnerHasOtherNeighbors
+                ? std::pair<bool, float>{false, 0.0f}
+                : std::pair<bool, float>{true, 1.0f};
         }
 
     // Survivors are those that contacted one or more specified locations in a sequence,

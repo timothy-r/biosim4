@@ -3,7 +3,9 @@
 
 // The grid is the 2D arena where the agents live.
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 #include <functional>
 
@@ -42,6 +44,15 @@ namespace BS {
 
             // Visits in-bounds cells within radius, including the center when in bounds.
             void visitNeighborhood(Coord center, float radius, const std::function<void(Coord)> &visit) const;
+            struct NeighborhoodCounts {
+                unsigned cells = 0;
+                unsigned occupied = 0;
+            };
+            NeighborhoodCounts countNeighborhood(Coord center, float radius) const;
+            std::size_t countEmptyCells() const;
+            unsigned distanceToNearestCorner(Coord loc) const;
+            std::optional<unsigned> distanceToNearestBarrierCenter(Coord loc) const;
+
             bool isEmptyAt(Coord loc) const;
             bool isBarrierAt(Coord loc) const;
 
@@ -84,9 +95,8 @@ namespace BS {
             Column & operator[](uint16_t columnXNum);
             const Column & operator[](uint16_t columnXNum) const;
 
-            unsigned longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist);
-            float getShortProbeBarrierDistance(Coord loc0, Dir dir, unsigned probeDistance);
-            unsigned longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist);
+            unsigned longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist) const;
+            unsigned longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist) const;
 
         private:
             // the base Grid data layer

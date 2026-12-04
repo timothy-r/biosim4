@@ -246,24 +246,8 @@ namespace BS {
             break;
         }
         case Sensor::POPULATION:
-        {
-            // Returns population density in neighborhood converted linearly from
-            // 0..100% to sensor range
-            unsigned countLocs = 0;
-            unsigned countOccupied = 0;
-            Coord center = loc;
-
-            auto f = [&](Coord tloc) {
-                ++countLocs;
-                if (context.grid.isOccupiedAt(tloc)) {
-                    ++countOccupied;
-                }
-            };
-
-            context.grid.visitNeighborhood(center, context.populationSensorRadius, f);
-            sensorVal = (float)countOccupied / countLocs;
+            sensorVal = context.getPopulationDensity(loc);
             break;
-        }
         case Sensor::POPULATION_FWD:
             // Sense population density along axis of last movement direction, mapped
             // to sensor range 0.0..1.0
@@ -276,12 +260,12 @@ namespace BS {
         case Sensor::BARRIER_FWD:
             // Sense the nearest barrier along axis of last movement direction, mapped
             // to sensor range 0.0..1.0
-            sensorVal = context.grid.getShortProbeBarrierDistance(loc, lastMoveDir, context.shortProbeBarrierDistance);
+            sensorVal = context.getShortProbeBarrierSensorValue(loc, lastMoveDir);
             break;
         case Sensor::BARRIER_LR:
             // Sense the nearest barrier along axis perpendicular to last movement direction, mapped
             // to sensor range 0.0..1.0
-            sensorVal = context.grid.getShortProbeBarrierDistance(loc, lastMoveDir.rotate90DegCW(), context.shortProbeBarrierDistance);
+            sensorVal = context.getShortProbeBarrierSensorValue(loc, lastMoveDir.rotate90DegCW());
             break;
         case Sensor::RANDOM:
             // Returns a random sensor value in the range 0.0..1.0.

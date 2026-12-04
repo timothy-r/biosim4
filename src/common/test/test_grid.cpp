@@ -399,16 +399,32 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
         CHECK(grid.longProbeBarrierFwd({0, 1}, Dir{Compass::W}, 6) == 6);
     }
 
-    TEST_CASE("Short barrier probes distinguish opposite directions and ignore agents", "[Grid][GridProbe]")
+    TEST_CASE("Grid counts available cells and occupants independently of barriers", "[Grid][GridQueries]")
     {
         Grid grid;
-        grid.init(0, 9, 4);
-        REQUIRE(grid.setBarrier({5, 1}));
-        REQUIRE(grid.set({3, 1}, 1));
+        grid.init(0, 4, 3);
+        REQUIRE(grid.set({0, 0}, 1));
+        REQUIRE(grid.setBarrier({1, 1}));
+        REQUIRE(grid.set({2, 0}, 2));
 
-        CHECK(grid.getShortProbeBarrierDistance({4, 1}, Dir{Compass::E}, 3) == 0.0f);
-        CHECK(grid.getShortProbeBarrierDistance({4, 1}, Dir{Compass::W}, 3) == 1.0f);
-        CHECK(grid.getShortProbeBarrierDistance({4, 2}, Dir{Compass::E}, 3) == 0.5f);
+        CHECK(grid.countEmptyCells() == 9);
+        const auto corner = grid.countNeighborhood({0, 0}, 1.5f);
+        CHECK(corner.cells == 4);
+        CHECK(corner.occupied == 1);
+    }
+
+    TEST_CASE("Grid finds the closest corner and the closest registered barrier center", "[Grid][GridQueries]")
+    {
+        Grid grid;
+        grid.init(0, 12, 8);
+        CHECK(grid.distanceToNearestCorner({10, 5}) == 2);
+        CHECK(grid.distanceToNearestCorner({0, 7}) == 0);
+        CHECK_FALSE(grid.distanceToNearestBarrierCenter({5, 2}).has_value());
+
+        REQUIRE(grid.addBarrierCenter({0, 0}));
+        REQUIRE(grid.addBarrierCenter({8, 2}));
+        REQUIRE(grid.addBarrierCenter({5, 4}));
+        CHECK(grid.distanceToNearestBarrierCenter({5, 2}) == 2U);
     }
 
     TEST_CASE("Reinitializing a Grid clears occupants, signals, and barrier metadata", "[Grid]")

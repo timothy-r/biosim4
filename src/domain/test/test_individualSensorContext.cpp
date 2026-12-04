@@ -21,6 +21,31 @@ public:
 
 } // namespace
 
+TEST_CASE_METHOD(SensorFixture, "Population density normalizes by the in-bounds neighborhood",
+                 "[IndividualSensorContext][GridQueries]")
+{
+    REQUIRE(grid.set({0, 0}, 1));
+    REQUIRE(grid.set({1, 0}, 2));
+    REQUIRE(grid.setBarrier({0, 1}));
+    REQUIRE(grid.set({2, 2}, 3));
+
+    CHECK(context.getPopulationDensity({0, 0}) == Catch::Approx(2.0 / 6.0));
+}
+
+TEST_CASE_METHOD(SensorFixture, "Short barrier sensors preserve the scan direction and neutral open space",
+                 "[IndividualSensorContext][GridQueries]")
+{
+    grid.init(0, 9, 4);
+    context.shortProbeBarrierDistance = 3;
+    REQUIRE(grid.setBarrier({5, 1}));
+    REQUIRE(grid.set({3, 1}, 1));
+
+    CHECK(context.getShortProbeBarrierSensorValue({4, 1}, Dir{Compass::E}) == 0.0f);
+    CHECK(context.getShortProbeBarrierSensorValue({4, 1}, Dir{Compass::W}) == 1.0f);
+    CHECK(context.getShortProbeBarrierSensorValue({4, 2}, Dir{Compass::E}) == 0.5f);
+    CHECK(context.getShortProbeBarrierSensorValue({0, 2}, Dir{Compass::W}) == 0.5f);
+}
+
 TEST_CASE_METHOD(SensorFixture, "Population density ignores the observer, barriers, and perpendicular neighbors",
                  "[IndividualSensorContext]")
 {

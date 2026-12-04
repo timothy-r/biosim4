@@ -49,9 +49,9 @@ TEST_CASE("ParamManager initializes the simulation defaults", "[Application][Par
     const Params &params = manager.getParamRef();
     manager.setDefaults();
 
-    CHECK(params.sizeX == 128);
-    CHECK(params.sizeY == 128);
-    CHECK(params.population == 3000);
+    CHECK(params.startup.sizeX == 128);
+    CHECK(params.startup.sizeY == 128);
+    CHECK(params.startup.population == 3000);
     CHECK(params.stepsPerGeneration == 300);
     CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
     CHECK(params.genomeAnalysisStride == params.videoStride);
@@ -82,9 +82,9 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and pre
     manager.updateFromConfigFile(0);
     const Params &params = manager.getParamRef();
 
-    CHECK(params.sizeX == 24);
-    CHECK(params.sizeY == 128);
-    CHECK(params.population == 32);
+    CHECK(params.startup.sizeX == 24);
+    CHECK(params.startup.sizeY == 128);
+    CHECK(params.startup.population == 32);
     CHECK(params.pointMutationRate == 0.125);
     CHECK(params.deterministic);
     CHECK_FALSE(params.saveVideo);
@@ -113,8 +113,8 @@ TEST_CASE_METHOD(ConfigFixture, "Configuration reading preserves assignment orde
     manager.updateFromConfigFile(0);
     const Params &params = manager.getParamRef();
 
-    CHECK(params.sizeX == 24);
-    CHECK(params.sizeY == 26);
+    CHECK(params.startup.sizeX == 24);
+    CHECK(params.startup.sizeY == 26);
     CHECK_FALSE(params.saveVideo);
     CHECK(params.logDir == "./run=latest/");
 }
@@ -141,8 +141,8 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps valid settings when later va
     manager.updateFromConfigFile(0);
     const Params &params = manager.getParamRef();
 
-    CHECK(params.sizeX == 24);
-    CHECK(params.numThreads == 2);
+    CHECK(params.startup.sizeX == 24);
+    CHECK(params.startup.numThreads == 2);
     CHECK(params.pointMutationRate == 0.125);
     CHECK_FALSE(params.saveVideo);
     CHECK(params.RNGSeed == 456);
@@ -156,7 +156,7 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps its settings when the config
     manager.registerConfigFile(config.c_str());
 
     CHECK_NOTHROW(manager.updateFromConfigFile(0));
-    CHECK(manager.getParamRef().population == 3000);
+    CHECK(manager.getParamRef().startup.population == 3000);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their configured generation",
@@ -211,7 +211,38 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reports the final effective schedu
     CHECK_FALSE(manager.reloadFromConfigFile(1, people));
     CHECK(manager.getParamRef().stepsPerGeneration == 4);
     CHECK(manager.getParamRef().challenge == 6);
-    CHECK(manager.getParamRef().population == 3000);
+    CHECK(manager.getParamRef().startup.population == 3000);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Each startup setting ignores a scheduled change after initialization",
+                 "[Application][ParamManager][Reload]")
+{
+    for (const auto *setting : {
+             "sizeX@1 = 24", "sizeY@1 = 26", "population@1 = 100",
+             "signalLayers@1 = 2", "numThreads@1 = 1",
+             "genomeInitialLengthMin@1 = 20", "genomeInitialLengthMax@1 = 32", "genomeMaxLength@1 = 500",
+         }) {
+        CAPTURE(setting);
+        writeConfig(setting);
+        ParamManager manager;
+        manager.setDefaults();
+        manager.registerConfigFile(config.c_str());
+
+        const auto before = manager.getParamRef().startup;
+        Grid grid;
+        People people{grid};
+        CHECK_FALSE(manager.reloadFromConfigFile(1, people));
+
+        const auto &after = manager.getParamRef().startup;
+        CHECK(after.sizeX == before.sizeX);
+        CHECK(after.sizeY == before.sizeY);
+        CHECK(after.population == before.population);
+        CHECK(after.signalLayers == before.signalLayers);
+        CHECK(after.numThreads == before.numThreads);
+        CHECK(after.genomeInitialLengthMin == before.genomeInitialLengthMin);
+        CHECK(after.genomeInitialLengthMax == before.genomeInitialLengthMax);
+        CHECK(after.genomeMaxLength == before.genomeMaxLength);
+    }
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager reads edits to the registered config file",
@@ -248,8 +279,8 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager ignores empty settings and lines w
     manager.registerConfigFile(config.c_str());
 
     REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
-    CHECK(manager.getParamRef().population == 31);
-    CHECK(manager.getParamRef().sizeX == 128);
+    CHECK(manager.getParamRef().startup.population == 31);
+    CHECK(manager.getParamRef().startup.sizeX == 128);
     CHECK_FALSE(manager.getParamRef().saveVideo);
 }
 
@@ -268,8 +299,8 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager accepts the largest RNG seed and r
 
     REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
     CHECK(manager.getParamRef().RNGSeed == RANDOM_UINT_MAX);
-    CHECK(manager.getParamRef().population == 3000);
-    CHECK(manager.getParamRef().numThreads == 1);
+    CHECK(manager.getParamRef().startup.population == 3000);
+    CHECK(manager.getParamRef().startup.numThreads == 1);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing generation qualifiers",
@@ -581,7 +612,7 @@ TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengt
 
     Grid grid;
     People people(grid);
-    people.init(manager.getParamRef().population);
+    people.init(manager.getParamRef().startup.population);
     people[1].genome = std::make_shared<Genome>();
     people[2].genome = std::make_shared<Genome>();
     const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};

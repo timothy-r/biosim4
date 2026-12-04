@@ -30,6 +30,7 @@ private:
     enum class RunMode { STOP, RUN, PAUSE, ABORT };
 
     void initializeWorld();
+    void runGenerationSteps(unsigned generation, unsigned &murderCount, RandomUintGenerator &generator);
     void stepIndividual(Individual &individual, unsigned simStep, RandomUintGenerator &generator);
     void endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator);
     void endOfGeneration(unsigned generation);

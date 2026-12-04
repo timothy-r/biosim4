@@ -52,17 +52,17 @@ public:
         ParamManager defaults;
         defaults.setDefaults();
         params = defaults.getParamRef();
-        params.sizeX = 8;
-        params.sizeY = 6;
-        params.population = 3;
+        params.startup.sizeX = 8;
+        params.startup.sizeY = 6;
+        params.startup.population = 3;
         params.logDir = directory.path().string();
         params.imageDir = params.logDir;
-        grid.init(params.sizeX, params.sizeY);
-        people.init(params.population);
+        grid.init(params.startup.sizeX, params.startup.sizeY);
+        people.init(params.startup.population);
 
         auto genome = std::make_shared<Genome>();
         genome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
-        for (uint16_t index = 1; index <= params.population; ++index) {
+        for (uint16_t index = 1; index <= params.startup.population; ++index) {
             const Coord loc{static_cast<int16_t>(index), 2};
             people[index].initialize(index, loc, genome, Dir{Compass::N}, 4, 4);
             REQUIRE(grid.set(loc, index));
@@ -102,7 +102,7 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation samples living gen
     std::string output;
     {
         ConsoleCapture capture;
-        presentation.displaySampleGenomes(people, params.population, 1);
+        presentation.displaySampleGenomes(people, params.startup.population, 1);
         output = capture.text();
     }
 
@@ -169,8 +169,8 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
                  "[Presentation][SimulationPresentation][ImageWriter][Video]")
 {
     // Configuration can differ from the size of the grid being rendered.
-    params.sizeX = 4;
-    params.sizeY = 4;
+    params.startup.sizeX = 4;
+    params.startup.sizeY = 4;
     presentation.startWorld(grid, people);
     presentation.saveVideoFrame(0, 7, params.displayScale, params.agentSize);
     presentation.saveVideoFrame(1, 7, params.displayScale, params.agentSize);
@@ -287,7 +287,7 @@ TEST_CASE_METHOD(PresentationFixture, "Genome output wraps after eight hexadecim
     std::string output;
     {
         ConsoleCapture capture;
-        presentation.displaySampleGenomes(people, params.population, 1);
+        presentation.displaySampleGenomes(people, params.startup.population, 1);
         output = capture.text();
     }
     const std::string marker = "Individual ID 1\n";

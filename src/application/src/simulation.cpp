@@ -32,12 +32,12 @@ Simulation::Simulation(SimulationOutput &output) : output{output}
 
 void Simulation::initializeWorld()
 {
-    generators.resize(params.numThreads);
+    generators.resize(params.startup.numThreads);
     generators.front().initialize(params.deterministic, params.RNGSeed);
 
-    grid.init(params.sizeX, params.sizeY);
-    signals.init(params.signalLayers);
-    people.init(params.population);
+    grid.init(params.startup.sizeX, params.startup.sizeY);
+    signals.init(params.startup.signalLayers);
+    people.init(params.startup.population);
     output.startWorld(grid, people);
 }
 
@@ -139,9 +139,9 @@ void Simulation::buildPopulation(RandomUintGenerator &generator,
 {
     const WorldBuilder::Settings settings{
         params.barrierType,
-        params.genomeInitialLengthMin,
-        params.genomeInitialLengthMax,
-        params.genomeMaxLength,
+        params.startup.genomeInitialLengthMin,
+        params.startup.genomeInitialLengthMax,
+        params.startup.genomeMaxLength,
         params.pointMutationRate,
         params.geneInsertionDeletionRate,
         params.deletionRatio,
@@ -207,13 +207,37 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
         }
 
         if (generation % params.genomeAnalysisStride == 0) {
-            output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
+            output.displaySampleGenomes(people, params.startup.population, params.displaySampleGenomes);
         }
         generation = nextGeneration;
     } catch (const std::invalid_argument &) {
         // Leave the OpenMP region before propagating an invalid generation configuration.
         generationError = std::current_exception();
         runMode = RunMode::ABORT;
+    }
+}
+
+
+// Every worker in the active OpenMP team calls this method for the same generation.
+void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, RandomUintGenerator &generator)
+{
+    #pragma omp single
+    murderCount = 0;
+
+    for (unsigned simStep = 0; simStep < params.stepsPerGeneration; ++simStep) {
+        // Index zero is reserved.
+        #pragma omp for schedule(auto)
+        for (unsigned index = 1; index <= params.startup.population; ++index) {
+            if (people[index].alive) {
+                stepIndividual(people[index], simStep, generator);
+            }
+        }
+
+        #pragma omp single
+        {
+            murderCount += people.deathQueueSize();
+            endOfStep(simStep, generation, generator);
+        }
     }
 }
 
@@ -266,34 +290,14 @@ void Simulation::run(int argc, char **argv)
 
     // Inside the parallel region, be sure that shared data is not modified. Do the
     // modifications in the single-thread regions.
-    #pragma omp parallel num_threads(params.numThreads) default(shared)
+    #pragma omp parallel num_threads(params.startup.numThreads) default(shared)
     {
         const unsigned thread = omp_get_thread_num();
         auto &generator = generators[thread];
         generator.initialize(params.deterministic, params.RNGSeed, thread);
 
         while (runMode == RunMode::RUN && generation < params.maxGenerations) { // generation loop
-            #pragma omp single
-            murderCount = 0; // for reporting purposes
-
-            for (unsigned simStep = 0; simStep < params.stepsPerGeneration; ++simStep) {
-
-                // multithreaded loop: index 0 is reserved, start at 1
-                #pragma omp for schedule(auto)
-                for (unsigned indivIndex = 1; indivIndex <= params.population; ++indivIndex) {
-                    if (people[indivIndex].alive) {
-                        stepIndividual(people[indivIndex], simStep, generator);
-                    }
-                }
-
-                // In single-thread mode: this executes deferred, queued deaths and movements,
-                // updates signal layers (pheromone), etc.
-                #pragma omp single
-                {
-                    murderCount += people.deathQueueSize();
-                    endOfStep(simStep, generation, generator);
-                }
-            }
+            runGenerationSteps(generation, murderCount, generator);
 
             #pragma omp single
             {
@@ -304,7 +308,7 @@ void Simulation::run(int argc, char **argv)
     if (generationError) {
         std::rethrow_exception(generationError);
     }
-    output.displaySampleGenomes(people, params.population, 3); // final report, for debugging
+    output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
 
     std::cout << "Simulator exit." << std::endl;
 

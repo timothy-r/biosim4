@@ -80,7 +80,7 @@ public:
         REQUIRE(settings.good());
 
         SimulationGenerationTestAccess::resetWorld(simulation, config.string().c_str());
-        REQUIRE(params.population == population);
+        REQUIRE(params.startup.population == population);
         REQUIRE(params.logDir == directory.path().string());
     }
 
@@ -137,7 +137,7 @@ TEST_CASE_METHOD(GenerationFixture, "New generation rebuilds occupancy and clear
         }
     }
 
-    for (uint16_t index = 1; index <= params.population; ++index) {
+    for (uint16_t index = 1; index <= params.startup.population; ++index) {
         const Individual &individual = people[index];
         CHECK(appearances[index] == 1);
         CHECK(individual.index == index);
@@ -196,7 +196,7 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
     {
         spawnAndCheckReport(1);
 
-        for (uint16_t index = 1; index <= params.population; ++index) {
+        for (uint16_t index = 1; index <= params.startup.population; ++index) {
             const auto &genome = people[index].genome;
             REQUIRE(genome);
             CHECK(genome != parentGenome);
@@ -211,16 +211,16 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
 
         spawnAndCheckReport(0);
 
-        for (uint16_t index = 1; index <= params.population; ++index) {
+        for (uint16_t index = 1; index <= params.startup.population; ++index) {
             REQUIRE(people[index].genome);
-            CHECK(people[index].genome->size() == params.genomeInitialLengthMin);
+            CHECK(people[index].genome->size() == params.startup.genomeInitialLengthMin);
         }
     }
 
     CHECK(signals.getMagnitude(0, survivorLoc) == 0);
     CHECK(signals.getMagnitude(1, survivorLoc) == 0);
     CHECK(grid.isBarrierAt(Coord{6, 2}));
-    for (uint16_t index = 1; index <= params.population; ++index) {
+    for (uint16_t index = 1; index <= params.startup.population; ++index) {
         const Individual &individual = people[index];
         CHECK(individual.alive);
         CHECK(individual.age == 0);
@@ -248,7 +248,7 @@ TEST_CASE_METHOD(GenerationFixture, "Fitness-ranked reproduction puts the highes
 
     // With two eligible parents, asexual fitness selection clones the first genome.
     REQUIRE(SimulationGenerationTestAccess::spawnNewGeneration(simulation, 0, 0) == 2);
-    for (uint16_t index = 1; index <= params.population; ++index) {
+    for (uint16_t index = 1; index <= params.startup.population; ++index) {
         REQUIRE(people[index].genome);
         CHECK(people[index].genome->genes() == highFitness->genes());
     }
@@ -300,10 +300,10 @@ TEST_CASE_METHOD(GenerationFixture, "Altruism starts filtering eligible parents 
     people[3].genome = parentGenome;
 
     REQUIRE(SimulationGenerationTestAccess::spawnNewGeneration(simulation, generation, 0) == expectedParents);
-    for (uint16_t index = 1; index <= params.population; ++index) {
+    for (uint16_t index = 1; index <= params.startup.population; ++index) {
         REQUIRE(people[index].genome);
         if (expectedParents == 0) {
-            CHECK(people[index].genome->size() == params.genomeInitialLengthMin);
+            CHECK(people[index].genome->size() == params.startup.genomeInitialLengthMin);
         } else {
             CHECK(people[index].genome->genes() == parentGenome->genes());
         }
@@ -466,7 +466,7 @@ TEST_CASE_METHOD(GenerationFixture, "Touch-wall survival remembers a wall hit af
                  "[Generation][Survival]")
 {
     resetWorld(Challenge::TouchAnyWall);
-    for (uint16_t index = 1; index <= params.population; ++index) {
+    for (uint16_t index = 1; index <= params.startup.population; ++index) {
         people[index].loc = {5, 3};
         people[index].challengeBits = 0;
     }

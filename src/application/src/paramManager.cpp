@@ -12,7 +12,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <tuple>
 #include <utility>
 
 // To add a parameter, update Params, setDefaults(), ingestParameter(), and biosim4.ini.
@@ -26,21 +25,22 @@ const Params &ParamManager::getParamRef() const
 
 void ParamManager::setDefaults()
 {
-    privParams.sizeX = 128;
-    privParams.sizeY = 128;
+    privParams.startup.sizeX = 128;
+    privParams.startup.sizeY = 128;
+    privParams.startup.genomeInitialLengthMin = 24;
+    privParams.startup.genomeInitialLengthMax = 24;
+    privParams.startup.genomeMaxLength = 300;
+    privParams.startup.population = 3000;
+    privParams.startup.numThreads = 4;
+    privParams.startup.signalLayers = 1;
+
     privParams.challenge = 6;
 
-    privParams.genomeInitialLengthMin = 24;
-    privParams.genomeInitialLengthMax = 24;
-    privParams.genomeMaxLength = 300;
     privParams.logDir = "./logs/";
     privParams.imageDir = "./images/";
-    privParams.population = 3000;
     privParams.stepsPerGeneration = 300;
     privParams.maxGenerations = 200000;
     privParams.barrierType = 0;
-    privParams.numThreads = 4;
-    privParams.signalLayers = 1;
     privParams.maxNumberNeurons = 5;
     privParams.pointMutationRate = 0.001;
     privParams.geneInsertionDeletionRate = 0.0;
@@ -137,20 +137,27 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
         };
     };
 
+    const auto applyStartup = [this](auto field, const auto &value) -> SettingChanged {
+        privParams.startup.*field = value;
+        return [field](const Params &before, const Params &after) {
+            return before.startup.*field != after.startup.*field;
+        };
+    };
+
     if (name == "sizex" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
-        return apply(&Params::sizeX, uVal);
+        return applyStartup(&StartupSettings::sizeX, uVal);
     }
     if (name == "sizey" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
-        return apply(&Params::sizeY, uVal);
+        return applyStartup(&StartupSettings::sizeY, uVal);
     }
     if (name == "challenge" && isUint && uVal < (uint16_t)-1) {
         return apply(&Params::challenge, uVal);
     }
     if (name == "genomeinitiallengthmin" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-        return apply(&Params::genomeInitialLengthMin, uVal);
+        return applyStartup(&StartupSettings::genomeInitialLengthMin, uVal);
     }
     if (name == "genomeinitiallengthmax" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-        return apply(&Params::genomeInitialLengthMax, uVal);
+        return applyStartup(&StartupSettings::genomeInitialLengthMax, uVal);
     }
     if (name == "logdir") {
         return apply(&Params::logDir, val);
@@ -159,7 +166,7 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
         return apply(&Params::imageDir, val);
     }
     if (name == "population" && isUint && uVal > 0 && uVal < (uint32_t)-1) {
-        return apply(&Params::population, uVal);
+        return applyStartup(&StartupSettings::population, uVal);
     }
     if (name == "stepspergeneration" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
         return apply(&Params::stepsPerGeneration, uVal);
@@ -171,13 +178,13 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
         return apply(&Params::barrierType, uVal);
     }
     if (name == "numthreads" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-        return apply(&Params::numThreads, uVal);
+        return applyStartup(&StartupSettings::numThreads, uVal);
     }
     if (name == "signallayers" && isUint && uVal < (uint16_t)-1) {
-        return apply(&Params::signalLayers, uVal);
+        return applyStartup(&StartupSettings::signalLayers, uVal);
     }
     if (name == "genomemaxlength" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
-        return apply(&Params::genomeMaxLength, uVal);
+        return applyStartup(&StartupSettings::genomeMaxLength, uVal);
     }
     if (name == "maxnumberneurons" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
         return apply(&Params::maxNumberNeurons, uVal);
@@ -327,14 +334,14 @@ const char *genomeConfigurationError(const Params &params)
         && !usesHamming(params.genomeComparisonMethod)) {
         return "genomeComparisonMethod must be 0 (Jaro-Winkler), 1 (Hamming Bits), or 2 (Hamming Bytes).";
     }
-    if (params.genomeInitialLengthMin > params.genomeInitialLengthMax) {
+    if (params.startup.genomeInitialLengthMin > params.startup.genomeInitialLengthMax) {
         return "genomeInitialLengthMin must not exceed genomeInitialLengthMax.";
     }
-    if (params.genomeInitialLengthMax > params.genomeMaxLength) {
+    if (params.startup.genomeInitialLengthMax > params.startup.genomeMaxLength) {
         return "genomeInitialLengthMax must not exceed genomeMaxLength.";
     }
     if (usesHamming(params.genomeComparisonMethod)
-        && (params.genomeInitialLengthMin != params.genomeInitialLengthMax
+        && (params.startup.genomeInitialLengthMin != params.startup.genomeInitialLengthMax
             || params.geneInsertionDeletionRate != 0.0)) {
         return "Hamming genome comparison requires fixed-length genomes. "
                "Use genomeComparisonMethod = 0 (Jaro-Winkler) for variable lengths.";
@@ -353,13 +360,6 @@ bool hasUniformGenomeLength(const People &people, unsigned population)
     return true;
 }
 
-auto startupSettings(Params &params)
-{
-    return std::tie(params.population, params.sizeX, params.sizeY, params.signalLayers,
-                    params.numThreads, params.genomeInitialLengthMin, params.genomeInitialLengthMax,
-                    params.genomeMaxLength);
-}
-
 } // namespace
 
 void ParamManager::checkParameters() const
@@ -367,16 +367,16 @@ void ParamManager::checkParameters() const
     if (!Challenge::fromId(privParams.challenge)) {
         throw std::invalid_argument("Unsupported challenge " + std::to_string(privParams.challenge) + ".");
     }
-    if (privParams.signalLayers == 0) {
+    if (privParams.startup.signalLayers == 0) {
         throw std::invalid_argument("signalLayers must be at least 1 because the simulator uses layer 0.");
     }
-    if (privParams.population >= Grid::BARRIER) {
+    if (privParams.startup.population >= Grid::BARRIER) {
         throw std::invalid_argument("Population exceeds the number of agent IDs the grid can represent.");
     }
     if (const auto *error = genomeConfigurationError(privParams)) {
         throw std::invalid_argument(error);
     }
-    if (privParams.deterministic && privParams.numThreads != 1) {
+    if (privParams.deterministic && privParams.startup.numThreads != 1) {
         std::cerr << "Warning: When deterministic is true, you probably want to set numThreads = 1." << std::endl;
     }
 }
@@ -386,8 +386,8 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
     auto previous = privParams;
     const auto scheduledSettings = applyConfigFile(generationNumber);
 
-    if (startupSettings(privParams) != startupSettings(previous)) {
-        startupSettings(privParams) = startupSettings(previous);
+    if (!(privParams.startup == previous.startup)) {
+        privParams.startup = previous.startup;
         std::cerr << "Ignoring changes to startup-only world or genome settings.\n";
     }
 
@@ -399,7 +399,7 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
 
     const char *error = genomeConfigurationError(privParams);
     if (!error && usesHamming(privParams.genomeComparisonMethod) && !usesHamming(previous.genomeComparisonMethod)
-        && !hasUniformGenomeLength(people, privParams.population)) {
+        && !hasUniformGenomeLength(people, privParams.startup.population)) {
         error = "Cannot switch to Hamming genome comparison while the population has mixed genome lengths.";
     }
     if (error) {

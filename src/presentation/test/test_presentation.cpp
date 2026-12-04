@@ -6,7 +6,6 @@
 #include "support/temporaryDirectory.h"
 
 #include "../../common/include/grid.h"
-#include "../../common/include/random.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 
@@ -125,10 +124,8 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation resets and appends
         previous.close();
         REQUIRE(previous.good());
     }
-    RandomUintGenerator generator;
-    generator.initialize(true, 12345);
-    presentation.appendEpochLog(0, 3, 0, people, params.logDir, params.genomeComparisonMethod, generator);
-    presentation.appendEpochLog(1, 2, 1, people, params.logDir, params.genomeComparisonMethod, generator);
+    REQUIRE(presentation.appendEpochLog({0, 3, 0, 0.0f, 1.0f}, params.logDir));
+    REQUIRE(presentation.appendEpochLog({1, 2, 1, 0.0f, 1.0f}, params.logDir));
 
     std::ifstream report(log);
     std::string line;
@@ -142,17 +139,7 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation resets and appends
 TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean genome length",
                  "[Presentation][SimulationPresentation][EpochLog]")
 {
-    people.init(2);
-    const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};
-    people[1].genome = std::make_shared<Genome>();
-    people[1].genome->add(gene);
-    people[2].genome = std::make_shared<Genome>();
-    people[2].genome->add(gene);
-    people[2].genome->add(gene);
-
-    RandomUintGenerator generator;
-    generator.initialize(true, 12345);
-    presentation.appendEpochLog(0, 2, 0, people, params.logDir, GenomeComparisonMethod::JaroWinkler, generator);
+    REQUIRE(presentation.appendEpochLog({0, 2, 0, 0.25f, 1.53f}, params.logDir));
 
     std::ifstream report(directory.path() / "epoch-log.txt");
     unsigned generation, survivors, murders;
@@ -160,6 +147,7 @@ TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean g
     REQUIRE(static_cast<bool>(report >> generation >> survivors >> diversity >> averageLength >> murders));
     CHECK(generation == 0);
     CHECK(survivors == 2);
+    CHECK(diversity == Catch::Approx(0.25));
     CHECK(averageLength == Catch::Approx(1.53));
     CHECK(murders == 0);
 }

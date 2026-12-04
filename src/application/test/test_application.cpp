@@ -317,15 +317,11 @@ public:
     using GraphUpdate = std::pair<std::size_t, std::string>;
 
     struct Epoch {
-        unsigned generation;
-        unsigned survivors;
-        unsigned deaths;
+        EpochLogEntry entry;
         unsigned firstIndividualAge;
         unsigned population;
-        GenomeComparisonMethod comparisonMethod;
         std::string logDir;
         bool mixedGenomeLengths;
-        float geneticDiversity;
     };
 
     void printSensorsActions() override { ++sensorActionReports; }
@@ -336,6 +332,7 @@ public:
         worldWidth = grid.sizeX();
         worldHeight = grid.sizeY();
         initialPopulation = people.populationSize();
+        worldPeople = &people;
     }
 
     void reportInvalidSensorReading(Sensor, float) override {}
@@ -352,20 +349,17 @@ public:
         graphUpdates.emplace_back(epochs.size(), command);
     }
 
-    void appendEpochLog(unsigned generation, unsigned survivors, unsigned deaths,
-                        const People &people, const std::string &logDir,
-                        GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) override
+    bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override
     {
+        const People &people = *worldPeople;
         const auto firstLength = people[1].genome->size();
         bool mixedGenomeLengths = false;
         const auto population = people.populationSize();
         for (unsigned index = 2; index <= population; ++index) {
             mixedGenomeLengths |= (people[index].genome->size() != firstLength);
         }
-        auto samplingGenerator = generator;
-        const auto diversity = people.geneticDiversity(comparisonMethod, samplingGenerator);
-        epochs.push_back({generation, survivors, deaths, people[1].age, population,
-                          comparisonMethod, logDir, mixedGenomeLengths, diversity});
+        epochs.push_back({entry, people[1].age, population, logDir, mixedGenomeLengths});
+        return true;
     }
 
     void displaySampleGenomes(const People &, unsigned population, unsigned count) override
@@ -383,6 +377,9 @@ public:
     std::vector<GraphUpdate> graphUpdates;
     std::vector<Epoch> epochs;
     std::vector<PopulationAndSampleCount> samples;
+
+private:
+    const People *worldPeople = nullptr;
 };
 
 TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations through SimulationOutput",
@@ -436,10 +433,10 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations th
     for (unsigned generation = 0; generation < output.epochs.size(); ++generation) {
         CAPTURE(generation);
         const auto &epoch = output.epochs[generation];
-        CHECK(epoch.generation == generation);
-        CHECK(epoch.survivors > 0);
-        CHECK(epoch.survivors <= output.initialPopulation);
-        CHECK(epoch.deaths == 0);
+        CHECK(epoch.entry.generation == generation);
+        CHECK(epoch.entry.survivors > 0);
+        CHECK(epoch.entry.survivors <= output.initialPopulation);
+        CHECK(epoch.entry.murderCount == 0);
         CHECK(epoch.firstIndividualAge == 2);
     }
 
@@ -501,9 +498,9 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation ignores a scheduled population incre
     CHECK(output.epochs[1].firstIndividualAge == 3);
     CHECK(output.epochs[2].firstIndividualAge == 3);
     for (const auto &epoch : output.epochs) {
-        CAPTURE(epoch.generation);
+        CAPTURE(epoch.entry.generation);
         CHECK(epoch.population == 24);
-        CHECK(epoch.survivors <= 24);
+        CHECK(epoch.entry.survivors <= 24);
     }
 }
 
@@ -535,12 +532,17 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation rejects variable genome lengths with
 TEST_CASE_METHOD(ConfigFixture, "Simulation runs and reports diversity with Jaro-Winkler and mixed-length genomes",
                  "[Application][Simulation][GenomeComparison]")
 {
-    writeConfig(std::string(regressionSettings) + R"ini(
+    const std::string jaroWinklerSettings = std::string(regressionSettings) + R"ini(
         genomeInitialLengthMin = 12
         genomeInitialLengthMax = 16
         genomeComparisonMethod = 0
-        genomeComparisonMethod@1 = 1
-    )ini");
+    )ini";
+    writeConfig(jaroWinklerSettings);
+    RecordingOutput reference;
+    Simulation referenceSimulation(reference);
+    REQUIRE_NOTHROW(run(referenceSimulation));
+
+    writeConfig(jaroWinklerSettings + "\ngenomeComparisonMethod@1 = 1\n");
 
     RecordingOutput output;
     Simulation simulation(output);
@@ -548,12 +550,15 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation runs and reports diversity with Jaro
 
     REQUIRE(output.epochs.size() == 3);
     CHECK(output.epochs.front().mixedGenomeLengths);
-    CHECK(output.epochs.front().geneticDiversity > 0.0f);
+    CHECK(output.epochs.front().entry.geneticDiversity > 0.0f);
     for (const auto &epoch : output.epochs) {
-        CAPTURE(epoch.generation);
-        CHECK(epoch.comparisonMethod == GenomeComparisonMethod::JaroWinkler);
-        CHECK(epoch.geneticDiversity >= 0.0f);
-        CHECK(epoch.geneticDiversity <= 1.0f);
+        CAPTURE(epoch.entry.generation);
+        CHECK(epoch.entry.geneticDiversity >= 0.0f);
+        CHECK(epoch.entry.geneticDiversity <= 1.0f);
+        CHECK(epoch.entry.averageGenomeLength >= 12.0f);
+        CHECK(epoch.entry.averageGenomeLength <= 16.0f);
+        REQUIRE(epoch.entry.generation < reference.epochs.size());
+        CHECK(epoch.entry.geneticDiversity == reference.epochs[epoch.entry.generation].entry.geneticDiversity);
     }
 }
 
@@ -616,7 +621,7 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation can fill every available cell",
     CHECK(output.initialPopulation == population);
     for (const auto &epoch : output.epochs) {
         CHECK(epoch.population == population);
-        CHECK(epoch.survivors > 0);
+        CHECK(epoch.entry.survivors > 0);
     }
 }
 
@@ -660,7 +665,7 @@ TEST_CASE_METHOD(ConfigFixture, "A scheduled barrier can make the next generatio
     CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(
         "Population 16 exceeds the 10 available cells"));
     REQUIRE(output.epochs.size() == 1);
-    CHECK(output.epochs.front().generation == 0);
+    CHECK(output.epochs.front().entry.generation == 0);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "Simulation rejects zero signal layers before creating the world",
@@ -726,18 +731,26 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation keeps the active challenge when a sc
 
     REQUIRE(output.epochs.size() == 3);
     // The migration challenge admits everyone. The center challenge admits a subset.
-    CHECK(output.epochs[0].survivors == output.initialPopulation);
-    CHECK(output.epochs[1].survivors < output.initialPopulation);
-    CHECK(output.epochs[2].survivors < output.initialPopulation);
+    CHECK(output.epochs[0].entry.survivors == output.initialPopulation);
+    CHECK(output.epochs[1].entry.survivors < output.initialPopulation);
+    CHECK(output.epochs[2].entry.survivors < output.initialPopulation);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "Epoch logging receives settings reloaded at the generation boundary",
                  "[Application][Simulation][EpochLog][Reload]")
 {
-    writeConfig(std::string(regressionSettings) + R"ini(
+    const std::string initialSettings = std::string(regressionSettings) + R"ini(
         logDir = initial-logs
-        logDir@2 = reloaded-logs
         genomeComparisonMethod = 1
+    )ini";
+    writeConfig(initialSettings);
+    RecordingOutput reference;
+    Simulation referenceSimulation(reference);
+    REQUIRE_NOTHROW(run(referenceSimulation));
+    REQUIRE(reference.epochs.size() == 3);
+
+    writeConfig(initialSettings + R"ini(
+        logDir@2 = reloaded-logs
         genomeComparisonMethod@2 = 2
     )ini");
     RecordingOutput output;
@@ -746,11 +759,11 @@ TEST_CASE_METHOD(ConfigFixture, "Epoch logging receives settings reloaded at the
 
     REQUIRE(output.epochs.size() == 3);
     CHECK(output.epochs[0].logDir == "initial-logs");
-    CHECK(output.epochs[0].comparisonMethod == GenomeComparisonMethod::HammingBits);
+    CHECK(output.epochs[0].entry.geneticDiversity == reference.epochs[0].entry.geneticDiversity);
     for (unsigned index : {1U, 2U}) {
         CAPTURE(index);
         CHECK(output.epochs[index].logDir == "reloaded-logs");
-        CHECK(output.epochs[index].comparisonMethod == GenomeComparisonMethod::HammingBytes);
+        CHECK(output.epochs[index].entry.geneticDiversity > reference.epochs[index].entry.geneticDiversity);
     }
 }
 

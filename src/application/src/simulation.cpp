@@ -675,8 +675,18 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     }
 
     std::cout << "Gen " << generation << ", " << parentGenomes.size() << " survivors" << std::endl;
-    output.appendEpochLog(generation, parentGenomes.size(), murderCount, people, params.logDir,
-                          params.genomeComparisonMethod, generator);
+    // Preserve the simulation's random stream when the log cannot be opened.
+    auto samplingGenerator = generator;
+    const EpochLogEntry epoch{
+        generation,
+        static_cast<unsigned>(parentGenomes.size()),
+        murderCount,
+        people.geneticDiversity(params.genomeComparisonMethod, samplingGenerator),
+        people.averageGenomeLength(samplingGenerator),
+    };
+    if (output.appendEpochLog(epoch, params.logDir)) {
+        generator = samplingGenerator;
+    }
 
     // Now we have a container of zero or more parents' genomes
 

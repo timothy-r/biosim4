@@ -8,7 +8,7 @@
 #include <string>
 #include "../include/analysis.h"
 #include "../../common/include/grid.h"
-#include "../../common/include/random.h"
+#include "../../application/include/epochLogEntry.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 
@@ -196,26 +196,25 @@ static void printIGraphEdgeList(const NeuralNet &nnet)
 // The epoch log contains one line per generation in a format that can be
 // fed to graphlog.gp to produce a chart of the simulation progress.
 // ToDo: remove hardcoded filename.
-void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount,
-                    const People &people, const std::string &logDir,
-                    GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator)
+bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir)
 {
     std::ofstream foutput;
 
-    if (generation == 0) {
+    if (entry.generation == 0) {
         foutput.open(logDir + "/epoch-log.txt");
         foutput.close();
     }
 
     foutput.open(logDir + "/epoch-log.txt", std::ios::app);
 
-    if (foutput.is_open()) {
-        foutput << generation << " " << numberSurvivors << " "
-                << people.geneticDiversity(comparisonMethod, generator)
-                << " " << people.averageGenomeLength(generator) << " " << murderCount << std::endl;
-    } else {
+    if (!foutput.is_open()) {
         assert(false);
+        return false;
     }
+
+    foutput << entry.generation << " " << entry.survivors << " " << entry.geneticDiversity
+            << " " << entry.averageGenomeLength << " " << entry.murderCount << std::endl;
+    return true;
 }
 
 

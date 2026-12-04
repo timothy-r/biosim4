@@ -17,9 +17,7 @@ public:
     void saveVideoFrame(unsigned simStep, unsigned generation, unsigned displayScale, unsigned agentSize) override;
     void saveGenerationVideo(unsigned generation, const std::string &imageDir) override;
     void updateGraphLog(const std::string &command) override;
-    void appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
-                        const People &people, const std::string &logDir,
-                        GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) override;
+    bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override;
     void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count) override;
 
 private:

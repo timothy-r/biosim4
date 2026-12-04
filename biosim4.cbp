@@ -62,7 +62,8 @@
 		<Unit filename="src/domain/include/individual.h" />
 		<Unit filename="src/domain/include/individualSensorContext.h" />
 		<Unit filename="src/main.cpp" />
-		<Unit filename="src/application/src/params.cpp" />
+		<Unit filename="src/application/src/paramManager.cpp" />
+		<Unit filename="src/application/include/paramManager.h" />
 		<Unit filename="src/application/include/params.h" />
 		<Unit filename="src/domain/src/people.cpp" />
 		<Unit filename="src/domain/include/people.h" />

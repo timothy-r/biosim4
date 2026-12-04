@@ -9,7 +9,7 @@
 #include "../../domain/include/individual.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
-#include "params.h"
+#include "paramManager.h"
 
 namespace BS {
 

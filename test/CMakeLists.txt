@@ -27,6 +27,7 @@ set(
     ../src/imageWriter.cpp
     ../src/simulationPresentation.cpp
     test_generation.cpp
+    ../src/application/test/test_application.cpp
 
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp

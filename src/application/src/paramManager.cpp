@@ -1,24 +1,21 @@
-// params.cpp
-// See params.h for notes.
+#include "../include/paramManager.h"
 
-#include <iostream>
-#include <fstream>
-#include <sstream>
 #include <algorithm>
-#include <string>
 #include <cctype>
 #include <cstdint>
-#include <map>
-#include "../include/params.h"
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
 
-// To add a new parameter:
-//    1. Add a member to struct Params in params.h.
-//    2. Add a member and its default value to privParams in ParamManager::setDefaults()
-//          in params.cpp.
-//    3. Add an else clause to ParamManager::ingestParameter() in params.cpp.
-//    4. Add a line to the user's parameter file (default name biosim4.ini)
+// To add a parameter, update Params, setDefaults(), ingestParameter(), and biosim4.ini.
 
 namespace BS {
+
+const Params &ParamManager::getParamRef() const
+{
+    return privParams;
+}
 
 void ParamManager::setDefaults()
 {
@@ -295,7 +292,7 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
                 }
                 else if (activeFromGeneration == generationNumber) {
                     // Parameter value became active at exactly this generation number
-                    privParams.parameterChangeGenerationNumber = generationNumber; 
+                    privParams.parameterChangeGenerationNumber = generationNumber;
                 }
                 name = name.substr(0, generationDelimiterPos);
             }

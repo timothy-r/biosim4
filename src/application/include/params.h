@@ -1,25 +1,14 @@
 #ifndef PARAMS_H_INCLUDED
 #define PARAMS_H_INCLUDED
 
-// Simulation settings loaded from the configuration file.
-
+#include <cstdint>
 #include <string>
 
 #include "../../domain/include/genome.h"
 
-// To add a new parameter:
-//    1. Add a member to struct Params in params.h.
-//    2. Add a member and its default value to privParams in ParamManager::setDefault()
-//          in params.cpp.
-//    3. Add an else clause to ParamManager::ingestParameter() in params.cpp.
-//    4. Add a line to the user's parameter file (default name biosim4.ini)
-
 namespace BS {
 
-// A private copy of Params is initialized by ParamManager::init(), then modified by
-// UI events by ParamManager::uiMonitor(). The main simulator thread can get an
-// updated, read-only, stable snapshot of Params with ParamManager::paramsSnapshot.
-
+// Simulation settings loaded by ParamManager.
 struct Params {
     unsigned population; // >= 0
     unsigned stepsPerGeneration; // > 0
@@ -68,25 +57,6 @@ struct Params {
     // These are updated automatically and not set via the parameter file
     unsigned parameterChangeGenerationNumber; // the most recent generation number that an automatic parameter change occured at
 };
-
-class ParamManager {
-public:
-    const Params &getParamRef() const { return privParams; } // for public read-only access
-    void setDefaults();
-    void registerConfigFile(const char *filename);
-    void updateFromConfigFile(unsigned generationNumber);
-    void checkParameters();
-private:
-    Params privParams;
-    std::string configFilename;
-    time_t lastModTime; // when config file was last read
-    void ingestParameter(std::string name, std::string val);
-};
-
-// Returns a copy of params with default values overridden by the values
-// in the specified config file. The filename of the config file is saved
-// inside the params for future reference.
-Params paramsInit(int argc, char **argv);
 
 } // end namespace BS
 

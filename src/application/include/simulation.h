@@ -31,6 +31,7 @@ private:
     void stepIndividual(Individual &individual, unsigned simStep, RandomUintGenerator &generator);
     void endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator);
     void endOfGeneration(unsigned generation);
+    bool shouldSaveVideo(unsigned generation) const;
 
     void prepareGeneration(RandomUintGenerator &generator);
     void initializeRandomPopulation(RandomUintGenerator &generator);

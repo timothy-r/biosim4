@@ -17,6 +17,7 @@ namespace BS {
 struct SimulationGenerationTestAccess {
     static constexpr unsigned rightHalfChallenge = Simulation::CHALLENGE_RIGHT_HALF;
     static constexpr unsigned circleChallenge = Simulation::CHALLENGE_CIRCLE;
+    static constexpr unsigned neighborCountChallenge = Simulation::CHALLENGE_STRING;
     static constexpr unsigned weightedCenterChallenge = Simulation::CHALLENGE_CENTER_WEIGHTED;
     static constexpr unsigned againstWallChallenge = Simulation::CHALLENGE_AGAINST_ANY_WALL;
     static constexpr unsigned touchWallChallenge = Simulation::CHALLENGE_TOUCH_ANY_WALL;
@@ -338,6 +339,63 @@ TEST_CASE_METHOD(GenerationFixture, "Circle survival includes its radius and gra
     individual.loc = {7, 2};
     CHECK_FALSE(SimulationGenerationTestAccess::survival(
         simulation, individual, SimulationGenerationTestAccess::circleChallenge).first);
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Neighbor-count survival accepts one or more nearby agents",
+                 "[Generation][Survival][NeighborCount]")
+{
+    resetWorld(SimulationGenerationTestAccess::neighborCountChallenge);
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {5, 3};
+    REQUIRE(grid.set(individual.loc, 1));
+    bool survives = false;
+
+    SECTION("An isolated agent fails")
+    {
+    }
+    SECTION("One orthogonal neighbor is enough")
+    {
+        REQUIRE(grid.set({6, 3}, 2));
+        survives = true;
+    }
+    SECTION("One diagonal neighbor is enough")
+    {
+        REQUIRE(grid.set({6, 4}, 2));
+        survives = true;
+    }
+    SECTION("Two neighbors also qualify")
+    {
+        REQUIRE(grid.set({6, 3}, 2));
+        REQUIRE(grid.set({6, 4}, 3));
+        survives = true;
+    }
+    SECTION("A barrier and an agent outside the radius do not count")
+    {
+        REQUIRE(grid.setBarrier({6, 3}));
+        REQUIRE(grid.set({7, 3}, 2));
+    }
+
+    const auto result = SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::neighborCountChallenge);
+    CHECK(result.first == survives);
+    CHECK(result.second == (survives ? 1.0f : 0.0f));
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Neighbor-count survival excludes an agent on the border",
+                 "[Generation][Survival][NeighborCount]")
+{
+    resetWorld(SimulationGenerationTestAccess::neighborCountChallenge);
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {0, 3};
+    REQUIRE(grid.set(individual.loc, 1));
+    REQUIRE(grid.set({1, 3}, 2));
+
+    const auto result = SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::neighborCountChallenge);
+    CHECK_FALSE(result.first);
+    CHECK(result.second == 0.0f);
 }
 
 TEST_CASE_METHOD(GenerationFixture, "Weighted center survival accepts the center and excludes dead individuals",

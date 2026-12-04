@@ -277,6 +277,7 @@ public:
         unsigned deaths;
         unsigned firstIndividualAge;
         unsigned population;
+        unsigned challenge;
         GenomeComparisonMethod comparisonMethod;
         bool mixedGenomeLengths;
         float geneticDiversity;
@@ -318,7 +319,7 @@ public:
         auto samplingGenerator = generator;
         const auto diversity = people.geneticDiversity(params.genomeComparisonMethod, samplingGenerator);
         epochs.push_back({generation, survivors, deaths, people[1].age, params.population,
-                          params.genomeComparisonMethod, mixedGenomeLengths, diversity});
+                          params.challenge, params.genomeComparisonMethod, mixedGenomeLengths, diversity});
     }
 
     void displaySampleGenomes(const People &, unsigned population, unsigned count) override
@@ -651,6 +652,75 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation rejects invalid genome settings befo
     Simulation simulation(output);
     CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
     CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation reports an unknown challenge before creating the world",
+                 "[Application][Simulation][ChallengeConfig]")
+{
+    writeConfig(std::string(regressionSettings) + "\nchallenge = 99\n");
+    RecordingOutput output;
+    Simulation simulation(output);
+
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring("Unsupported challenge 99"));
+    CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation keeps the active challenge when a scheduled challenge is invalid",
+                 "[Application][Simulation][ChallengeConfig][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        challenge@1 = 99
+        challenge@2 = 40
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs[0].challenge == 7);
+    CHECK(output.epochs[1].challenge == 40);
+    CHECK(output.epochs[2].challenge == 40);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A zero video window follows only the stride after a reload",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        videoStride = 2
+        videoSaveFirstFrames = 0
+        stepsPerGeneration@1 = 3
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    CHECK(output.videos == std::vector<unsigned>{0, 2});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
+        {0, 0}, {1, 0}, {0, 2}, {1, 2}, {2, 2},
+    };
+    CHECK(output.frames == expectedFrames);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A positive video window includes startup and follows configuration changes",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        maxGenerations = 7
+        videoStride = 10
+        videoSaveFirstFrames = 1
+        stepsPerGeneration@4 = 3
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    CHECK(output.videos == std::vector<unsigned>{0, 1, 4, 5});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
+        {0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 4}, {1, 4}, {2, 4}, {0, 5}, {1, 5}, {2, 5},
+    };
+    CHECK(output.frames == expectedFrames);
 }
 
 } // namespace

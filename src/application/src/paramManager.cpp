@@ -321,6 +321,12 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
 
 namespace {
 
+bool isSupportedChallenge(unsigned challenge)
+{
+    // The survival rules use IDs 0 through 18, plus 40 for unweighted center survival.
+    return challenge <= 18 || challenge == 40;
+}
+
 bool usesHamming(GenomeComparisonMethod method)
 {
     return method == GenomeComparisonMethod::HammingBits || method == GenomeComparisonMethod::HammingBytes;
@@ -369,6 +375,9 @@ auto startupSettings(Params &params)
 
 void ParamManager::checkParameters() const
 {
+    if (!isSupportedChallenge(privParams.challenge)) {
+        throw std::invalid_argument("Unsupported challenge " + std::to_string(privParams.challenge) + ".");
+    }
     if (privParams.signalLayers == 0) {
         throw std::invalid_argument("signalLayers must be at least 1 because the simulator uses layer 0.");
     }
@@ -391,6 +400,12 @@ void ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
     if (startupSettings(privParams) != startupSettings(previous)) {
         startupSettings(privParams) = startupSettings(previous);
         std::cerr << "Ignoring changes to startup-only world or genome settings.\n";
+    }
+
+    if (!isSupportedChallenge(privParams.challenge)) {
+        std::cerr << "Ignoring unsupported challenge " << privParams.challenge
+                  << "; continuing with challenge " << previous.challenge << ".\n";
+        privParams.challenge = previous.challenge;
     }
 
     const char *error = genomeConfigurationError(privParams);

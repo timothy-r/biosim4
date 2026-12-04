@@ -166,24 +166,28 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
     people.drainMoveQueue();
     signals.fade(0); // takes layerNum  todo!!!
 
-    // saveVideoFrameSync() is the synchronous version of saveVideFrame()
-    if (params.saveVideo &&
-                ((generation % params.videoStride) == 0
-                 || generation <= params.videoSaveFirstFrames
-                 || (generation >= params.parameterChangeGenerationNumber
-                     && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
+    if (shouldSaveVideo(generation)) {
         output.saveVideoFrame(simStep, generation);
     }
 }
 
 
+bool Simulation::shouldSaveVideo(unsigned generation) const
+{
+    if (!params.saveVideo) {
+        return false;
+    }
+
+    const unsigned changedAt = params.parameterChangeGenerationNumber;
+    return generation % params.videoStride == 0
+        || (params.videoSaveFirstFrames > 0
+            && (generation <= params.videoSaveFirstFrames
+                || (generation >= changedAt && generation - changedAt <= params.videoSaveFirstFrames)));
+}
+
 void Simulation::endOfGeneration(unsigned generation)
 {
-    if (params.saveVideo &&
-                ((generation % params.videoStride) == 0
-                 || generation <= params.videoSaveFirstFrames
-                 || (generation >= params.parameterChangeGenerationNumber
-                     && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
+    if (shouldSaveVideo(generation)) {
         output.saveGenerationVideo(generation);
     }
 
@@ -334,29 +338,25 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
-    // Survivors are those not touching the border and with exactly the number
-    // of neighbors defined by neighbors and radius, where neighbors includes self
+    // Count the agent itself when evaluating an interior agent's neighborhood.
     case CHALLENGE_STRING:
         {
-            unsigned minNeighbors = 22;
-            unsigned maxNeighbors = 2;
-            float radius = 1.5;
-
             if (grid.isBorder(indiv.loc)) {
                 return { false, 0.0 };
             }
 
-            unsigned count = 0;
-            auto f = [&](Coord loc2){
-                if (grid.isOccupiedAt(loc2)) ++count;
-            };
-
-            grid.visitNeighborhood(indiv.loc, radius, f);
-            if (count >= minNeighbors && count <= maxNeighbors) {
-                return { true, 1.0 };
-            } else {
-                return { false, 0.0 };
-            }
+            constexpr float radius = 1.5f;
+            constexpr unsigned minNeighbors = 2;
+            constexpr unsigned maxNeighbors = 22;
+            unsigned occupiedCells = 0;
+            grid.visitNeighborhood(indiv.loc, radius, [&](Coord cell) {
+                if (grid.isOccupiedAt(cell)) {
+                    ++occupiedCells;
+                }
+            });
+            return occupiedCells >= minNeighbors && occupiedCells <= maxNeighbors
+                ? std::pair<bool, float>{true, 1.0f}
+                : std::pair<bool, float>{false, 0.0f};
         }
 
     // Survivors are those within the specified radius of the center. The score

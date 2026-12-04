@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "domain/include/action.h"
-#include "domain/include/sensor.h"
+#include "../../domain/include/action.h"
+#include "../../domain/include/sensor.h"
 
 namespace BS {
 

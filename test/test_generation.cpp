@@ -1,5 +1,5 @@
 #include "../src/application/include/simulation.h"
-#include "../src/simulationPresentation.h"
+#include "simulationPresentation.h"
 #include "../src/common/include/gridBuilder.h"
 #include "../src/domain/include/individualBuilder.h"
 

@@ -99,8 +99,6 @@ namespace BS {
             std::vector<Coord> barrierCenters;
     };
 
-    extern void unitTestGridVisitNeighborhood(const Grid &grid);
-
 } // end namespace BS
 
 #endif // GRID_H_INCLUDED

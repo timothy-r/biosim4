@@ -13,13 +13,19 @@ namespace BS {
     TEST_CASE("Grid visits exactly the cells inside a circular neighborhood", "[Grid]")
     {
         Grid grid;
-        grid.init(0, 7, 4);
+        grid.init(0, 7, 5);
         std::vector<Coord> visited;
         const auto record = [&visited](Coord cell) { visited.push_back(cell); };
 
         SECTION("Radius one includes the center and four orthogonal neighbors")
         {
             grid.visitNeighborhood(Coord{3, 2}, 1.0f, record);
+            const std::vector<Coord> expected{{2, 2}, {3, 1}, {3, 2}, {3, 3}, {4, 2}};
+            CHECK(visited == expected);
+        }
+        SECTION("Radius 1.4 excludes diagonals")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 1.4f, record);
             const std::vector<Coord> expected{{2, 2}, {3, 1}, {3, 2}, {3, 3}, {4, 2}};
             CHECK(visited == expected);
         }
@@ -31,10 +37,25 @@ namespace BS {
             };
             CHECK(visited == expected);
         }
+        SECTION("Radius two includes cells exactly two steps away")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 2.0f, record);
+            const std::vector<Coord> expected{
+                {1, 2}, {2, 1}, {2, 2}, {2, 3}, {3, 0}, {3, 1}, {3, 2},
+                {3, 3}, {3, 4}, {4, 1}, {4, 2}, {4, 3}, {5, 2},
+            };
+            CHECK(visited == expected);
+        }
         SECTION("The top-right corner clips both axes")
         {
-            grid.visitNeighborhood(Coord{6, 3}, 1.5f, record);
-            const std::vector<Coord> expected{{5, 2}, {5, 3}, {6, 2}, {6, 3}};
+            grid.visitNeighborhood(Coord{6, 4}, 1.5f, record);
+            const std::vector<Coord> expected{{5, 3}, {5, 4}, {6, 3}, {6, 4}};
+            CHECK(visited == expected);
+        }
+        SECTION("The origin clips cells with negative coordinates")
+        {
+            grid.visitNeighborhood(Coord{0, 0}, 1.0f, record);
+            const std::vector<Coord> expected{{0, 0}, {0, 1}, {1, 0}};
             CHECK(visited == expected);
         }
     }

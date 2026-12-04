@@ -803,10 +803,6 @@ void Simulation::run(int argc, char **argv)
 
     initializeWorld();
 
-    // Unit tests:
-    //unitTestConnectNeuralNetWiringFromGenome();
-    //unitTestGridVisitNeighborhood(grid);
-
     unsigned generation = 0;
     initializeRandomPopulation(generators.front());
     runMode = RunMode::RUN;

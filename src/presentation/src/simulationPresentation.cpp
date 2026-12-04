@@ -1,5 +1,5 @@
-#include "simulationPresentation.h"
-#include "analysis.h"
+#include "../include/simulationPresentation.h"
+#include "../include/analysis.h"
 
 #include <cstdlib>
 #include <iostream>

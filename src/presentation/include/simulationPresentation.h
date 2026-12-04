@@ -2,7 +2,7 @@
 
 #include <optional>
 
-#include "application/include/simulationOutput.h"
+#include "../../application/include/simulationOutput.h"
 #include "imageWriter.h"
 
 namespace BS {

@@ -6,11 +6,11 @@
 #include <cassert>
 #include <cstring>
 #include <string>
-#include "analysis.h"
-#include "common/include/random.h"
-#include "domain/include/people.h"
-#include "domain/include/signals.h"
-#include "application/include/params.h"
+#include "../include/analysis.h"
+#include "../../common/include/random.h"
+#include "../../domain/include/people.h"
+#include "../../domain/include/signals.h"
+#include "../../application/include/params.h"
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.
@@ -146,11 +146,11 @@ void printSensorsActions()
 
 
 // Format: 32-bit hex strings, one per gene
-void Individual::printGenome() const
+static void printGenome(const Genome &genome)
 {
     constexpr unsigned genesPerLine = 8;
     unsigned count = 0;
-    for (Gene gene : genome->genes()) {
+    for (Gene gene : genome.genes()) {
         if (count == genesPerLine) {
             std::cout << std::endl;
             count = 0;
@@ -168,72 +168,9 @@ void Individual::printGenome() const
 }
 
 
-///*
-//Example format:
-//
-//    ACTION_NAMEa from:
-//    ACTION_NAMEb from:
-//        SENSOR i
-//        SENSOR j
-//        NEURON n
-//        NEURON m
-//    Neuron x from:
-//        SENSOR i
-//        SENSOR j
-//        NEURON n
-//        NEURON m
-//    Neuron y ...
-//*/
-//void Individual::printNeuralNet() const
-//{
-//    for (unsigned action = 0; action < Action::NUM_ACTIONS; ++action) {
-//        bool actionDisplayed = false;
-//        for (auto & conn : nnet.connections) {
-//
-//            assert((conn.sourceType == NEURON && conn.sourceNum < params.maxNumberNeurons)
-//                || (conn.sourceType == SENSOR && conn.sourceNum < Sensor::NUM_SENSES));
-//            assert((conn.sinkType == ACTION && conn.sinkNum < Action::NUM_ACTIONS)
-//                || (conn.sinkType == NEURON && conn.sinkNum < params.maxNumberNeurons));
-//
-//            if (conn.sinkType == ACTION && (conn.sinkNum) == action) {
-//                if (!actionDisplayed) {
-//                    std::cout << "Action " << actionName((Action)action) << " from:" << std::endl;
-//                    actionDisplayed = true;
-//                }
-//                if (conn.sourceType == SENSOR) {
-//                    std::cout << "   " << sensorName((Sensor)(conn.sourceNum));
-//                } else {
-//                    std::cout << "   Neuron " << (conn.sourceNum % nnet.neurons.size());
-//                }
-//                std::cout << " " << conn.weightAsFloat() << std::endl;
-//            }
-//        }
-//    }
-//
-//    for (size_t neuronNum = 0; neuronNum < nnet.neurons.size(); ++neuronNum) {
-//        bool neuronDisplayed = false;
-//        for (auto & conn : nnet.connections) {
-//            if (conn.sinkType == NEURON && (conn.sinkNum) == neuronNum) {
-//                if (!neuronDisplayed) {
-//                    std::cout << "Neuron " << neuronNum << " from:" << std::endl;
-//                    neuronDisplayed = true;
-//                }
-//                if (conn.sourceType == SENSOR) {
-//                    std::cout << "   " << sensorName((Sensor)(conn.sourceNum));
-//                } else {
-//                    std::cout << "   Neuron " << (conn.sourceNum);
-//                }
-//                std::cout << " " << conn.weightAsFloat() << std::endl;
-//            }
-//        }
-//    }
-//}
-//
-
-
 // This prints a neural net in a form that can be processed with
 // graph-nnet.py to produce a graphic illustration of the net.
-void Individual::printIGraphEdgeList() const
+static void printIGraphEdgeList(const NeuralNet &nnet)
 {
     for (auto & conn : nnet.connections) {
         if (conn.sourceType == SENSOR) {
@@ -362,12 +299,10 @@ void displaySampleGenomes(const People &people, unsigned populationSize, unsigne
     for (index = 1; count > 0 && index <= populationSize; ++index) {
         if (people[index].alive) {
             std::cout << "---------------------------\nIndividual ID " << index << std::endl;
-            people[index].printGenome();
+            printGenome(*people[index].genome);
             std::cout << std::endl;
 
-            //people[index].printNeuralNet();
-            people[index].printIGraphEdgeList();
-
+            printIGraphEdgeList(people[index].nnet);
 
             std::cout << "---------------------------" << std::endl;
             --count;

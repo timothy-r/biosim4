@@ -51,13 +51,6 @@ class Individual {
 
         float distanceMoved()const;
 
-        // void printNeuralNet() const;
-
-        // move to a presentation class
-        void printIGraphEdgeList() const;
-        // move to a presentation class
-        void printGenome() const;
-
     private:
 
         float getSensor(Sensor sensorNum, unsigned simStep, const IndividualSensorContext &context) const;

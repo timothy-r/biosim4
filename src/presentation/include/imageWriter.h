@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-#include "common/include/coord.h"
+#include "../../common/include/coord.h"
 
 namespace cimg_library {
 template<typename T> struct CImgList;

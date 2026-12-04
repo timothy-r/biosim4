@@ -23,9 +23,6 @@ set(
     ../src/common/test/test_gridCircle.cpp
     ../src/common/test/test_random.cpp
     
-    ../src/analysis.cpp
-    ../src/imageWriter.cpp
-    ../src/simulationPresentation.cpp
     test_generation.cpp
     ../src/application/test/test_application.cpp
 
@@ -60,10 +57,7 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(Catch2)
 
-find_package(OpenCV REQUIRED)
-
 add_executable(${exe_name} ${sources})
-target_include_directories(${exe_name} PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(${exe_name} PRIVATE biosim4_application Catch2::Catch2WithMain ${OpenCV_LIBS})
+target_link_libraries(${exe_name} PRIVATE biosim4_presentation Catch2::Catch2WithMain)
 
 install(TARGETS ${exe_name} DESTINATION bin)

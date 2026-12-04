@@ -85,7 +85,6 @@
     * Simulator class
     * `Simulation::endOfStep()`
     * `Simulation::endOfGeneration()`
-    * main.cpp
     * Params class
     * `Simulation::spawnNewGeneration()`
         * convert to a world builder class - build grid, creates a population
@@ -102,6 +101,9 @@
 * save & load state?
 
 # presentation
+
+`src/presentation` builds `biosim4_presentation` and owns the OpenCV dependency. `src/main.cpp` wires the application and presentation together.
+
 * Text
 * image file
 * video file

@@ -45,7 +45,7 @@
 			<Add library="/usr/lib/x86_64-linux-gnu/libopencv_videoio.so" />
 		</Linker>
 		<Unit filename="biosim4.ini" />
-		<Unit filename="src/analysis.cpp" />
+		<Unit filename="src/presentation/src/analysis.cpp" />
 		<Unit filename="src/basicTypes.cpp" />
 		<Unit filename="src/basicTypes.h" />
 		<Unit filename="src/createBarrier.cpp" />
@@ -54,8 +54,8 @@
 		<Unit filename="src/genome.cpp" />
 		<Unit filename="src/grid.cpp" />
 		<Unit filename="src/grid.h" />
-		<Unit filename="src/imageWriter.cpp" />
-		<Unit filename="src/imageWriter.h" />
+		<Unit filename="src/presentation/src/imageWriter.cpp" />
+		<Unit filename="src/presentation/include/imageWriter.h" />
 		<Unit filename="src/domain/src/individual.cpp" />
 		<Unit filename="src/domain/src/individualSensorContext.cpp" />
 		<Unit filename="src/domain/src/neuralNet.cpp" />
@@ -73,17 +73,15 @@
 		<Unit filename="src/common/include/dirFactory.h" />
 		<Unit filename="src/domain/include/sensor.h" />
 		<Unit filename="src/domain/include/action.h" />
-		<Unit filename="src/analysis.h" />
+		<Unit filename="src/presentation/include/analysis.h" />
 		<Unit filename="src/domain/src/signals.cpp" />
 		<Unit filename="src/domain/include/signals.h" />
 		<Unit filename="src/application/src/simulation.cpp" />
 		<Unit filename="src/application/include/simulation.h" />
 		<Unit filename="src/application/include/simulationOutput.h" />
-		<Unit filename="src/simulationPresentation.cpp" />
-		<Unit filename="src/simulationPresentation.h" />
+		<Unit filename="src/presentation/src/simulationPresentation.cpp" />
+		<Unit filename="src/presentation/include/simulationPresentation.h" />
 		<Unit filename="src/unitTestBasicTypes.cpp" />
-		<Unit filename="src/unitTestConnectNeuralNetWiringFromGenome.cpp" />
-		<Unit filename="src/unitTestGridVisitNeighborhood.cpp" />
 		<Extensions />
 	</Project>
 </CodeBlocks_project_file>

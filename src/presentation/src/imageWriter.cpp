@@ -7,10 +7,10 @@
 #include <mutex>
 #include <condition_variable>
 #include <chrono>
-#include "imageWriter.h"
-#include "common/include/grid.h"
-#include "domain/include/people.h"
-#include "application/include/params.h"
+#include "../include/imageWriter.h"
+#include "../../common/include/grid.h"
+#include "../../domain/include/people.h"
+#include "../../application/include/params.h"
 #define cimg_use_opencv 1
 #define cimg_display 0
 #include "CImg.h"

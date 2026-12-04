@@ -54,6 +54,12 @@ void People::drainDeathQueue()
 }
 
 
+bool People::canMoveTo(Coord destination) const
+{
+    return grid.isInBounds(destination) && grid.isEmptyAt(destination);
+}
+
+
 // Safe to call during multithread mode. Individual won't move until end
 // of sim step when drainMoveQueue() is called. Should only be called
 // for living agents. It's ok if multiple agents are queued to move
@@ -77,18 +83,17 @@ void People::queueForMove(const Individual &indiv, Coord newLoc)
 // death queue was drained, so we'll ignore already-dead agents.
 void People::drainMoveQueue()
 {
-    for (auto& moveRecord : moveQueue) {
-        auto & indiv = individuals[moveRecord.first];
-        if (indiv.alive) {
-            Coord newLoc = moveRecord.second;
-            Dir moveDir = (newLoc - indiv.loc).asDir();
-            if (grid.isEmptyAt(newLoc)) {
-                grid.set(indiv.loc, 0);
-                grid.set(newLoc, indiv.index);
-                indiv.loc = newLoc;
-                indiv.lastMoveDir = moveDir;
-            }
+    for (const auto &[index, destination] : moveQueue) {
+        auto &individual = individuals[index];
+        if (!individual.alive || !canMoveTo(destination) || grid.at(individual.loc) != index) {
+            continue;
         }
+
+        const Dir heading = (destination - individual.loc).asDir();
+        grid.set(individual.loc, Grid::EMPTY);
+        grid.set(destination, index);
+        individual.loc = destination;
+        individual.lastMoveDir = heading;
     }
     moveQueue.clear();
 }
@@ -119,15 +124,21 @@ float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerato
 }
 
 
-Individual &People::getIndividual(Coord loc)
+Individual *People::findIndividual(Coord loc)
 {
-    return individuals[grid.at(loc)];
+    return const_cast<Individual *>(std::as_const(*this).findIndividual(loc));
 }
 
 
-const Individual &People::getIndividual(Coord loc) const
+const Individual *People::findIndividual(Coord loc) const
 {
-    return individuals[grid.at(loc)];
+    const auto index = grid.at(loc);
+    if (index == Grid::EMPTY || index == Grid::BARRIER || index >= individuals.size()) {
+        return nullptr;
+    }
+
+    const Individual &individual = individuals[index];
+    return individual.alive && individual.loc == loc ? &individual : nullptr;
 }
 
 

@@ -2,6 +2,8 @@
 #include "../../common/include/grid.h"
 #include "../../common/include/random.h"
 
+#include <array>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -42,7 +44,7 @@ TEST_CASE("Draining the move queue keeps grid occupancy and individuals in sync"
         REQUIRE(grid.at(destination) == first.index);
         CHECK(first.loc == destination);
         CHECK(first.lastMoveDir == Compass::E);
-        CHECK(&people.getIndividual(destination) == &first);
+        CHECK(people.findIndividual(destination) == &first);
     }
 
     SECTION("The first queued move wins when two individuals target the same cell")
@@ -53,11 +55,120 @@ TEST_CASE("Draining the move queue keeps grid occupancy and individuals in sync"
         CHECK(grid.isEmptyAt(firstStart));
         REQUIRE(grid.at(destination) == first.index);
         CHECK(first.loc == destination);
-        CHECK(&people.getIndividual(destination) == &first);
+        CHECK(people.findIndividual(destination) == &first);
         REQUIRE(grid.at(secondStart) == second.index);
         CHECK(second.loc == secondStart);
-        CHECK(&people.getIndividual(secondStart) == &second);
+        CHECK(people.findIndividual(secondStart) == &second);
     }
+}
+
+TEST_CASE("People finds only a living individual at the requested coordinate", "[People][AgentLookup]")
+{
+    Grid grid;
+    grid.init(0, 5, 4);
+    People people{grid};
+    people.init(2);
+
+    const Coord activeLoc{1, 1};
+    auto &active = people[1];
+    active.index = 1;
+    active.loc = activeLoc;
+    active.alive = true;
+    REQUIRE(grid.set(activeLoc, active.index));
+
+    const Coord deadLoc{2, 1};
+    auto &dead = people[2];
+    dead.index = 2;
+    dead.loc = deadLoc;
+    dead.alive = false;
+    REQUIRE(grid.set(deadLoc, dead.index));
+
+    const Coord barrierLoc{3, 1};
+    const Coord unknownIndexLoc{4, 1};
+    const Coord staleLoc{1, 2};
+    REQUIRE(grid.setBarrier(barrierLoc));
+    REQUIRE(grid.set(unknownIndexLoc, 27));
+    REQUIRE(grid.set(staleLoc, active.index));
+
+    const People &constPeople = people;
+    CHECK(people.findIndividual(activeLoc) == &active);
+    CHECK(constPeople.findIndividual(activeLoc) == &active);
+
+    const std::array<Coord, 9> noAgent{{
+        {0, 0}, {-1, 1}, {1, -1}, {5, 1}, {1, 4},
+        deadLoc, barrierLoc, unknownIndexLoc, staleLoc,
+    }};
+    for (Coord loc : noAgent) {
+        CAPTURE(loc.x, loc.y);
+        CHECK(people.findIndividual(loc) == nullptr);
+        CHECK(constPeople.findIndividual(loc) == nullptr);
+    }
+}
+
+TEST_CASE("Out-of-bounds moves leave the agent and its occupied cell in place", "[People][AgentMovement]")
+{
+    Grid grid;
+    grid.init(0, 5, 4);
+    People people{grid};
+    people.init(1);
+
+    const Coord start{1, 1};
+    auto &individual = people[1];
+    individual.index = 1;
+    individual.loc = start;
+    individual.lastMoveDir = Compass::N;
+    individual.alive = true;
+    REQUIRE(grid.set(start, individual.index));
+
+    const std::array<Coord, 4> outside{{{-1, 1}, {1, -1}, {5, 1}, {1, 4}}};
+    for (Coord loc : outside) {
+        CAPTURE(loc.x, loc.y);
+        CHECK_FALSE(people.canMoveTo(loc));
+        people.queueForMove(individual, loc);
+        people.drainMoveQueue();
+        CHECK(individual.loc == start);
+        CHECK(individual.lastMoveDir == Compass::N);
+        CHECK(people.findIndividual(start) == &individual);
+    }
+
+    const Coord destination{2, 1};
+    CHECK(people.canMoveTo(destination));
+    people.queueForMove(individual, destination);
+    people.drainMoveQueue();
+    CHECK(people.findIndividual(start) == nullptr);
+    CHECK(people.findIndividual(destination) == &individual);
+    CHECK(individual.lastMoveDir == Compass::E);
+}
+
+TEST_CASE("A queued move cannot clear a source cell that now belongs to another agent",
+          "[People][AgentMovement]")
+{
+    Grid grid;
+    grid.init(0, 5, 4);
+    People people{grid};
+    people.init(2);
+
+    const Coord start{1, 1};
+    const Coord destination{2, 1};
+    auto &first = people[1];
+    first.index = 1;
+    first.loc = start;
+    first.lastMoveDir = Compass::N;
+    first.alive = true;
+    REQUIRE(grid.set(start, first.index));
+    people.queueForMove(first, destination);
+
+    auto &second = people[2];
+    second.index = 2;
+    second.loc = start;
+    second.alive = true;
+    REQUIRE(grid.set(start, second.index));
+
+    people.drainMoveQueue();
+    CHECK(people.findIndividual(start) == &second);
+    CHECK(people.findIndividual(destination) == nullptr);
+    CHECK(first.loc == start);
+    CHECK(first.lastMoveDir == Compass::N);
 }
 
 TEST_CASE("Each population drains its own queues against its own grid", "[People]")
@@ -157,7 +268,7 @@ TEST_CASE("People handles deferred deaths and supports const lookups", "[People]
     {
         const People &constPeople = people;
 
-        CHECK(&constPeople.getIndividual(start) == &individual);
+        CHECK(constPeople.findIndividual(start) == &individual);
         CHECK(&constPeople[individual.index] == &individual);
     }
 }

@@ -23,17 +23,6 @@
         * Individual::getSensor method to People class?
         * Individual::createWiringFromGenome - move to a builder / factory?
 
-    * People
-        * change
-        if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Individual &indiv2 = people.getIndividual(otherLoc);
-        }
-
-        * to
-            if people.hasIndiv(loc){
-                Individual &indiv2 = people.getIndividual(loc);
-            }
-
 # application
 
 * classes / code
@@ -64,25 +53,6 @@
 * also how an Individual behaviour is a combination of its position on the grid, its neural network & the pheremones, should it have a reference to the Grid?
 
 * grid is used directly to understand the game area
-
-* People::drainMoveQueue
-
-* rewrite 'Individual move' as a Grid method? moving individuals must then be declared as a responsibility of Grid
-
-bool Grid::moveIndiv(Individual i, Coord newLoc)
-{
-    if (isEmptyAt(newLoc)) {
-        Dir moveDir = (newLoc - indiv.loc).asDir();
-        set(indiv.loc, 0);
-        set(newLoc, indiv.index);
-        indiv.loc = newLoc;
-        indiv.lastMoveDir = moveDir;
-        return true;
-    } else {
-        return false;
-    }
-
-}
 
 # Questions
 

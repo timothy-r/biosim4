@@ -36,7 +36,7 @@ struct ActionWorld {
 
     void execute(unsigned curveK = 2)
     {
-        executeActions(people[1], actionLevels, grid, people, signals, generator, curveK, false);
+        executeActions(people[1], actionLevels, people, signals, generator, curveK, false);
     }
 };
 

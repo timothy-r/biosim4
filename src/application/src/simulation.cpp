@@ -76,11 +76,8 @@ void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintG
         static_cast<float>(params.signalSensorRadius), params.shortProbeBarrierDistance, SIGNAL_MAX,
         [this](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
         [this](const std::shared_ptr<Genome> &genome, Coord loc) {
-            if (grid.isInBounds(loc) && grid.isOccupiedAt(loc)) {
-                const Individual &neighbor = people.getIndividual(loc);
-                if (neighbor.alive) {
-                    return genome->similarity(neighbor.genome, params.genomeComparisonMethod);
-                }
+            if (const Individual *neighbor = people.findIndividual(loc)) {
+                return genome->similarity(neighbor->genome, params.genomeComparisonMethod);
             }
             return 0.0f;
         },
@@ -88,7 +85,7 @@ void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintG
         [this](Sensor sensor, float value) { output.reportInvalidSensorReading(sensor, value); },
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
-    executeActions(indiv, actionLevels, grid, people, signals, generator,
+    executeActions(indiv, actionLevels, people, signals, generator,
                    params.responsivenessCurveKFactor, params.killEnable);
 }
 

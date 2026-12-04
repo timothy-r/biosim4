@@ -33,15 +33,16 @@ public:
     void init(unsigned population);
     void queueForDeath(const Individual &);
     void drainDeathQueue();
+    bool canMoveTo(Coord destination) const;
     void queueForMove(const Individual &, Coord newLoc);
     void drainMoveQueue();
     unsigned deathQueueSize() const;
 
     // Samples adjacent indices from the stored population, including dead individuals.
     float geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const;
-    // getIndividual() does no error checking -- check first that loc is occupied
-    Individual &getIndividual(Coord loc);
-    const Individual &getIndividual(Coord loc) const;
+    // Returns the living individual at this location, or nullptr if there is none.
+    Individual *findIndividual(Coord loc);
+    const Individual *findIndividual(Coord loc) const;
     // Direct access:
     Individual &operator[](uint16_t index);
     const Individual &operator[](uint16_t index) const;

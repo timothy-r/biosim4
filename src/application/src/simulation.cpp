@@ -105,29 +105,8 @@ mode to take care of several things:
 
 void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
 {
-    if (params.challenge == Challenge::RadioactiveWalls) {
-        // During the first half of the generation, the west wall is radioactive,
-        // where X == 0. In the last half of the generation, the east wall is
-        // radioactive, where X = the area width - 1. There's an exponential
-        // falloff of the danger, falling off to zero at the arena half line.
-        const auto sizeX = grid.sizeX();
-        int16_t radioactiveX = (simStep < params.stepsPerGeneration / 2) ? 0 : sizeX - 1;
-
-        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
-            Individual &indiv = people[index];
-            if (indiv.alive) {
-                int16_t distanceFromRadioactiveWall = std::abs(indiv.loc.x - radioactiveX);
-                if (distanceFromRadioactiveWall < sizeX / 2) {
-                    float chanceOfDeath = 1.0 / distanceFromRadioactiveWall;
-                    if (generator() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
-                        people.queueForDeath(indiv);
-                    }
-                }
-            }
-        }
-    }
-
-    Challenge::fromId(params.challenge).value().recordStep(people, grid);
+    Challenge::fromId(params.challenge).value().recordStep(
+        people, grid, simStep, params.stepsPerGeneration, generator);
 
     people.drainDeathQueue();
     people.drainMoveQueue();

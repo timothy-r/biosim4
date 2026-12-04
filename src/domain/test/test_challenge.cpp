@@ -2,6 +2,7 @@
 #include "../include/individual.h"
 #include "../include/people.h"
 #include "../../common/include/grid.h"
+#include "../../common/include/random.h"
 
 #include <array>
 #include <limits>
@@ -212,6 +213,63 @@ TEST_CASE_METHOD(ChallengeFixture, "Migration survival scales distance from birt
     CHECK(evaluate(Challenge::MigrateDistance) == std::make_pair(true, 0.25f));
 }
 
+TEST_CASE("Radioactive walls switch at mid-generation and draw only for exposed living agents",
+          "[Domain][Challenge][Survival]")
+{
+    constexpr unsigned stepsPerGeneration = 5;
+    unsigned step = 0;
+    bool east = false;
+    SECTION("The west wall is active on the last step before halfway")
+    {
+        step = 1;
+    }
+    SECTION("The east wall takes over at halfway")
+    {
+        step = 2;
+        east = true;
+    }
+
+    Grid grid;
+    grid.init(12, 8);
+    People people{grid};
+    people.init(5);
+    const auto place = [&](uint16_t index, int distance, bool alive) {
+        auto &individual = people[index];
+        individual.index = index;
+        individual.loc = {static_cast<int16_t>(east ? 11 - distance : distance), 3};
+        individual.alive = alive;
+        if (alive) {
+            REQUIRE(grid.set(individual.loc, index));
+        }
+    };
+    place(1, 0, true);
+    place(2, 1, false);
+    place(3, 2, true);
+    place(4, 6, true);
+    place(5, 11, true);
+
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    auto expectedGenerator = generator;
+    expectedGenerator(); // Draw for the individual at the active wall.
+    const bool secondLivingAgentDies = expectedGenerator() / static_cast<float>(RANDOM_UINT_MAX) < 0.5f;
+
+    const auto challenge = Challenge::fromId(Challenge::RadioactiveWalls).value();
+    challenge.recordStep(people, grid, step, stepsPerGeneration, generator);
+    CHECK(generator() == expectedGenerator());
+    CHECK(people.deathQueueSize() == (secondLivingAgentDies ? 2U : 1U));
+    CHECK(people[1].alive);
+    CHECK(people[3].alive);
+    CHECK(grid.at(people[1].loc) == 1);
+
+    people.drainDeathQueue();
+    CHECK_FALSE(people[1].alive);
+    CHECK(grid.isEmptyAt(people[1].loc));
+    CHECK(people[3].alive == !secondLivingAgentDies);
+    CHECK(people[4].alive);
+    CHECK(people[5].alive);
+}
+
 TEST_CASE("Location sequence records one barrier visit per step in order",
           "[Domain][Challenge][Survival]")
 {
@@ -229,21 +287,23 @@ TEST_CASE("Location sequence records one barrier visit per step in order",
     people[2].loc = {39, 11};
     people[2].challengeBits = 0;
 
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
     const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
     individual.loc = {30, 5};
-    challenge.recordStep(people, grid);
+    challenge.recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0);
     CHECK_FALSE(challenge.evaluate(individual, grid).first);
 
     individual.loc = {5, 5}; // Within range of the first two centers.
-    challenge.recordStep(people, grid);
+    challenge.recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b001);
 
-    challenge.recordStep(people, grid);
+    challenge.recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b011);
 
     individual.loc = {30, 5};
-    challenge.recordStep(people, grid);
+    challenge.recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b111);
     CHECK(people[2].challengeBits == 0);
     const auto [passed, score] = challenge.evaluate(individual, grid);
@@ -267,9 +327,11 @@ TEST_CASE("Location sequence tracks only the visits that fit the individual's bi
     individual.alive = true;
     individual.challengeBits = 0;
 
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
     const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
     for (int step = 0; step <= std::numeric_limits<unsigned>::digits; ++step) {
-        challenge.recordStep(people, grid);
+        challenge.recordStep(people, grid, 0, 1, generator);
     }
     CHECK(individual.challengeBits == std::numeric_limits<unsigned>::max());
     CHECK(challenge.evaluate(individual, grid) == std::make_pair(true, 1.0f));

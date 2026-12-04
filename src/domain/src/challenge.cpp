@@ -2,9 +2,11 @@
 #include "../include/individual.h"
 #include "../include/people.h"
 #include "../../common/include/grid.h"
+#include "../../common/include/random.h"
 
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
 #include <limits>
 
 namespace BS {
@@ -27,10 +29,32 @@ Challenge::Id Challenge::id() const
     return challengeId;
 }
 
-void Challenge::recordStep(People &people, const Grid &grid) const
+void Challenge::recordStep(People &people, const Grid &grid, unsigned simStep,
+                           unsigned stepsPerGeneration, RandomUintGenerator &generator) const
 {
     const auto population = people.populationSize();
     switch (challengeId) {
+    case RadioactiveWalls: {
+        const auto width = grid.sizeX();
+        const int radioactiveX = simStep < stepsPerGeneration / 2 ? 0 : width - 1;
+        for (unsigned index = 1; index <= population; ++index) {
+            const auto &individual = people[index];
+            if (!individual.alive) {
+                continue;
+            }
+
+            const int distance = std::abs(individual.loc.x - radioactiveX);
+            if (distance < width / 2) {
+                // The active wall is lethal and still consumes one random draw.
+                const float draw = generator() / static_cast<float>(RANDOM_UINT_MAX);
+                if (distance == 0 || draw < static_cast<float>(1.0 / distance)) {
+                    people.queueForDeath(individual);
+                }
+            }
+        }
+        break;
+    }
+
     case TouchAnyWall:
         for (unsigned index = 1; index <= population; ++index) {
             auto &individual = people[index];

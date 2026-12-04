@@ -8,6 +8,7 @@ namespace BS {
 class Grid;
 class Individual;
 class People;
+struct RandomUintGenerator;
 
 class Challenge {
 public:
@@ -38,8 +39,9 @@ public:
     static std::optional<Challenge> fromId(unsigned id);
     Id id() const;
 
-    // Records wall contact or progress through the ordered barrier centers.
-    void recordStep(People &people, const Grid &grid) const;
+    // Records challenge progress and queues any deaths caused by the challenge.
+    void recordStep(People &people, const Grid &grid, unsigned simStep,
+                    unsigned stepsPerGeneration, RandomUintGenerator &generator) const;
 
     // Returns whether the individual passes and the score used to rank parents.
     std::pair<bool, float> evaluate(const Individual &individual, const Grid &grid) const;

@@ -25,6 +25,12 @@ void People::init(unsigned population)
 }
 
 
+unsigned People::populationSize() const
+{
+    return individuals.empty() ? 0 : static_cast<unsigned>(individuals.size() - 1);
+}
+
+
 // Safe to call during multithread mode.
 // Individual will remain alive and in-world until end of sim step when
 // drainDeathQueue() is called. It's ok if the same agent gets
@@ -54,6 +60,12 @@ void People::drainDeathQueue()
 }
 
 
+bool People::canMoveTo(Coord destination) const
+{
+    return grid.isInBounds(destination) && grid.isEmptyAt(destination);
+}
+
+
 // Safe to call during multithread mode. Individual won't move until end
 // of sim step when drainMoveQueue() is called. Should only be called
 // for living agents. It's ok if multiple agents are queued to move
@@ -77,18 +89,17 @@ void People::queueForMove(const Individual &indiv, Coord newLoc)
 // death queue was drained, so we'll ignore already-dead agents.
 void People::drainMoveQueue()
 {
-    for (auto& moveRecord : moveQueue) {
-        auto & indiv = individuals[moveRecord.first];
-        if (indiv.alive) {
-            Coord newLoc = moveRecord.second;
-            Dir moveDir = (newLoc - indiv.loc).asDir();
-            if (grid.isEmptyAt(newLoc)) {
-                grid.set(indiv.loc, 0);
-                grid.set(newLoc, indiv.index);
-                indiv.loc = newLoc;
-                indiv.lastMoveDir = moveDir;
-            }
+    for (const auto &[index, destination] : moveQueue) {
+        auto &individual = individuals[index];
+        if (!individual.alive || !canMoveTo(destination) || grid.at(individual.loc) != index) {
+            continue;
         }
+
+        const Dir heading = (destination - individual.loc).asDir();
+        grid.set(individual.loc, Grid::EMPTY);
+        grid.set(destination, index);
+        individual.loc = destination;
+        individual.lastMoveDir = heading;
     }
     moveQueue.clear();
 }
@@ -101,17 +112,16 @@ unsigned People::deathQueueSize() const
 
 float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const
 {
-    // At least two individuals plus the reserved slot are needed to sample a pair.
-    if (individuals.size() <= 2) {
+    const auto population = populationSize();
+    if (population < 2) {
         return 0.0f;
     }
 
-    const auto populationSize = static_cast<unsigned>(individuals.size() - 1);
-    const unsigned sampleCount = std::min(1000U, populationSize);
+    const unsigned sampleCount = std::min(1000U, population);
     float similaritySum = 0.0f;
 
     for (unsigned sample = 0; sample < sampleCount; ++sample) {
-        const unsigned first = generator(1, populationSize - 1);
+        const unsigned first = generator(1, population - 1);
         similaritySum += individuals[first].genome->similarity(individuals[first + 1].genome, method);
     }
 
@@ -119,15 +129,37 @@ float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerato
 }
 
 
-Individual &People::getIndividual(Coord loc)
+float People::averageGenomeLength(RandomUintGenerator &generator) const
 {
-    return individuals[grid.at(loc)];
+    const auto population = populationSize();
+    if (population == 0) {
+        return 0.0f;
+    }
+
+    constexpr unsigned sampleCount = 100;
+    unsigned long long sum = 0;
+    for (unsigned sample = 0; sample < sampleCount; ++sample) {
+        sum += individuals[generator(1, population)].genome->size();
+    }
+    return static_cast<float>(sum) / sampleCount;
 }
 
 
-const Individual &People::getIndividual(Coord loc) const
+Individual *People::findIndividual(Coord loc)
 {
-    return individuals[grid.at(loc)];
+    return const_cast<Individual *>(std::as_const(*this).findIndividual(loc));
+}
+
+
+const Individual *People::findIndividual(Coord loc) const
+{
+    const auto index = grid.at(loc);
+    if (index == Grid::EMPTY || index == Grid::BARRIER || index >= individuals.size()) {
+        return nullptr;
+    }
+
+    const Individual &individual = individuals[index];
+    return individual.alive && individual.loc == loc ? &individual : nullptr;
 }
 
 

@@ -7,10 +7,11 @@
 #include <cstring>
 #include <string>
 #include "../include/analysis.h"
-#include "../../common/include/random.h"
+#include "../../common/include/grid.h"
+#include "../../application/include/epochLogEntry.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
-#include "../../application/include/params.h"
+
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.
@@ -192,57 +193,46 @@ static void printIGraphEdgeList(const NeuralNet &nnet)
 }
 
 
-static float averageGenomeLength(const People &people, unsigned populationSize, RandomUintGenerator &generator)
-{
-    unsigned count = 100;
-    unsigned numberSamples = 0;
-    unsigned long sum = 0;
-
-    while (count-- > 0) {
-        sum += people[generator(1, populationSize)].genome->size();
-        ++numberSamples;
-    }
-    return static_cast<float>(sum) / numberSamples;
-}
-
-
 // The epoch log contains one line per generation in a format that can be
 // fed to graphlog.gp to produce a chart of the simulation progress.
 // ToDo: remove hardcoded filename.
-void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount,
-                    const People &people, const Params &params, RandomUintGenerator &generator)
+bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir)
 {
     std::ofstream foutput;
 
-    if (generation == 0) {
-        foutput.open(params.logDir + "/epoch-log.txt");
+    if (entry.generation == 0) {
+        foutput.open(logDir + "/epoch-log.txt");
         foutput.close();
     }
 
-    foutput.open(params.logDir + "/epoch-log.txt", std::ios::app);
+    foutput.open(logDir + "/epoch-log.txt", std::ios::app);
 
-    if (foutput.is_open()) {
-        foutput << generation << " " << numberSurvivors << " "
-                << people.geneticDiversity(params.genomeComparisonMethod, generator)
-                << " " << averageGenomeLength(people, params.population, generator) << " " << murderCount << std::endl;
-    } else {
+    if (!foutput.is_open()) {
         assert(false);
+        return false;
     }
+
+    foutput << entry.generation << " " << entry.survivors << " " << entry.geneticDiversity
+            << " " << entry.averageGenomeLength << " " << entry.murderCount << std::endl;
+    return true;
 }
 
 
 // Print stats about pheromone usage.
-void displaySignalUse(const Signals &signals, const Params &params)
+void displaySignalUse(const Signals &signals, const Grid &grid)
 {
     if (Sensor::SIGNAL0 > Sensor::NUM_SENSES && Sensor::SIGNAL0_FWD > Sensor::NUM_SENSES && Sensor::SIGNAL0_LR > Sensor::NUM_SENSES) {
         return;
     }
 
+    const auto sizeX = grid.sizeX();
+    const auto sizeY = grid.sizeY();
+    const auto cellCount = static_cast<double>(sizeX) * sizeY;
     unsigned long long sum = 0;
     unsigned count = 0;
 
-    for (int16_t x = 0; x < params.sizeX; ++x) {
-        for (int16_t y = 0; y < params.sizeY; ++y) {
+    for (int16_t x = 0; x < sizeX; ++x) {
+        for (int16_t y = 0; y < sizeY; ++y) {
             unsigned magnitude = signals.getMagnitude(0, { x, y });
             if (magnitude != 0) {
                 ++count;
@@ -250,7 +240,8 @@ void displaySignalUse(const Signals &signals, const Params &params)
             }
         }
     }
-    std::cout << "Signal spread " << ((double)count / (params.sizeX * params.sizeY)) << "%, average " << ((double)sum / (params.sizeX * params.sizeY)) << std::endl;
+    std::cout << "Signal spread " << count / cellCount
+              << "%, average " << sum / cellCount << std::endl;
 }
 
 

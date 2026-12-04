@@ -16,6 +16,8 @@ namespace BS
     constexpr uint8_t ACTION = 1;  // always a sink
     constexpr uint8_t NEURON = 0;  // can be either a source or sink
 
+    struct RandomUintGenerator;
+
     class Gene {
 
         public:
@@ -28,6 +30,7 @@ namespace BS
             static constexpr float f1 = 8.0;
             static constexpr float f2 = 64.0;
 
+            static Gene random(RandomUintGenerator &generator);
             float weightAsFloat() const;
 
             bool operator== (const Gene& g1) const;

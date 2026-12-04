@@ -2,6 +2,7 @@
 
 #include <memory>
 #include "./genome.h"
+#include "genomeMutator.h"
 #include "../../common/include/random.h"
 
 namespace BS
@@ -19,18 +20,11 @@ namespace BS
             RandomUintGenerator& randomUint;
             unsigned minLength;
             unsigned maxLength;
-            unsigned genomeMaxLength;
-            double pointMutationRate;
-            double geneInsertionDeletionRate;
-            double deletionRatio;
+            GenomeMutator mutator;
             bool sexualReproduction;
             bool chooseParentsByFitness;
             
-            Gene makeRandomGene();
-            void applyPointMutations(std::shared_ptr<Genome> genome);
             void cropLength(std::shared_ptr<Genome> genome, unsigned length);
-            void randomBitFlip(std::shared_ptr<Genome> genome);
-            void randomInsertDeletion(std::shared_ptr<Genome> genome);
 
     };
 

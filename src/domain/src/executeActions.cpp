@@ -5,7 +5,6 @@
 #include "../include/people.h"
 #include "../include/signals.h"
 #include "../../common/include/dirFactory.h"
-#include "../../common/include/grid.h"
 #include "../../common/include/random.h"
 
 #include <cassert>
@@ -72,7 +71,7 @@ evaluated multithreadedly.
 **********************************************************************************/
 
 void executeActions(Individual &indiv, const std::array<float, Action::NUM_ACTIONS> &actionLevels,
-                    const Grid &grid, People &people, Signals &signals, RandomUintGenerator &generator,
+                    People &people, Signals &signals, RandomUintGenerator &generator,
                     unsigned responsivenessCurveKFactor, bool killEnabled)
 {
     // Only a subset of all possible actions might be enabled (i.e., compiled in).
@@ -110,10 +109,9 @@ void executeActions(Individual &indiv, const std::array<float, Action::NUM_ACTIO
         level *= responsivenessAdjusted;
         if (level > killThreshold && prob2bool((level - ACTION_MIN) / ACTION_RANGE, generator)) {
             Coord otherLoc = indiv.loc + indiv.lastMoveDir;
-            if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Individual &indiv2 = people.getIndividual(otherLoc);
-                assert((indiv.loc - indiv2.loc).length() == 1);
-                people.queueForDeath(indiv2);
+            if (const Individual *neighbor = people.findIndividual(otherLoc)) {
+                assert((indiv.loc - neighbor->loc).length() == 1);
+                people.queueForDeath(*neighbor);
             }
         }
     }
@@ -206,7 +204,7 @@ void executeActions(Individual &indiv, const std::array<float, Action::NUM_ACTIO
 
     // Move there if it's a valid location
     Coord newLoc = indiv.loc + movementOffset;
-    if (grid.isInBounds(newLoc) && grid.isEmptyAt(newLoc)) {
+    if (people.canMoveTo(newLoc)) {
         people.queueForMove(indiv, newLoc);
     }
 }

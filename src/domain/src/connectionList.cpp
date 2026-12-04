@@ -17,9 +17,14 @@ namespace BS
     */
     void ConnectionList::renumber(const std::shared_ptr<Genome> genome)
     {
+        renumber(*genome);
+    }
+
+    void ConnectionList::renumber(const Genome &genome)
+    {
         connectionList.clear();
 
-        for (auto const &gene : genome->genes()) {
+        for (auto const &gene : genome.genes()) {
             connectionList.push_back(gene);
             auto &conn = connectionList.back();
 

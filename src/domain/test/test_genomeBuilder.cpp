@@ -137,6 +137,44 @@ TEST_CASE("Genome deletion preserves at least one inherited gene", "[GenomeBuild
     CHECK(builder.generateChildGenome({oneGene})->genes() == oneGene->genes());
 }
 
+TEST_CASE("No-op offspring mutations preserve the seeded random draw count", "[GenomeBuilder][GenomeMutation]")
+{
+    unsigned parentLength = 3;
+    double insertionDeletionRate = 0.0;
+    double deletionRatio = 0.0;
+    unsigned lengthMutationDraws = 1;
+
+    SECTION("Mutation is disabled")
+    {
+    }
+    SECTION("Insertion is blocked at the maximum length")
+    {
+        insertionDeletionRate = 1.0;
+        lengthMutationDraws = 2;
+    }
+    SECTION("Deletion is blocked at one gene")
+    {
+        parentLength = 1;
+        insertionDeletionRate = 1.0;
+        deletionRatio = 1.0;
+        lengthMutationDraws = 2;
+    }
+
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    auto expectedGenerator = generator;
+    const unsigned expectedDraws = 2 + lengthMutationDraws + parentLength;
+    for (unsigned draw = 0; draw < expectedDraws; ++draw) {
+        expectedGenerator();
+    }
+
+    GenomeBuilder builder(generator, 1, 3, 3, 0.0, insertionDeletionRate, deletionRatio, false, false);
+    const auto parent = repeatedGene(firstParentGene, parentLength);
+    const auto child = builder.generateChildGenome({parent});
+    CHECK(child->genes() == parent->genes());
+    CHECK(generator() == expectedGenerator());
+}
+
 TEST_CASE("A forced single-gene point mutation changes the child without modifying the parent", "[GenomeBuilder]")
 {
     RandomUintGenerator generator;

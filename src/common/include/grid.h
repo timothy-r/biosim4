@@ -3,7 +3,9 @@
 
 // The grid is the 2D arena where the agents live.
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 #include <functional>
 
@@ -17,7 +19,7 @@ namespace BS {
     // Grid is a somewhat dumb 2D container of unsigned 16-bit values.
     // Grid understands that the elements are either EMPTY, BARRIER, or
     // otherwise an index value into the people container.
-    // The elements are allocated and cleared to EMPTY in the ctor.
+    // init() allocates the occupancy cells and clears them to EMPTY.
     // Prefer .at() and .set() for random element access. Or use Grid[x][y]
     // for direct access where the y index is the inner loop.
     // Element values are not otherwise interpreted by class Grid.
@@ -31,7 +33,7 @@ namespace BS {
 
             Grid();
 
-            void init(uint16_t layers, uint16_t sizeX, uint16_t sizeY);
+            void init(uint16_t sizeX, uint16_t sizeY);
             void zeroFill();
             
             uint16_t sizeX() const;
@@ -42,6 +44,15 @@ namespace BS {
 
             // Visits in-bounds cells within radius, including the center when in bounds.
             void visitNeighborhood(Coord center, float radius, const std::function<void(Coord)> &visit) const;
+            struct NeighborhoodCounts {
+                unsigned cells = 0;
+                unsigned occupied = 0;
+            };
+            NeighborhoodCounts countNeighborhood(Coord center, float radius) const;
+            std::size_t countEmptyCells() const;
+            unsigned distanceToNearestCorner(Coord loc) const;
+            std::optional<unsigned> distanceToNearestBarrierCenter(Coord loc) const;
+
             bool isEmptyAt(Coord loc) const;
             bool isBarrierAt(Coord loc) const;
 
@@ -51,19 +62,6 @@ namespace BS {
 
             uint16_t at(Coord loc) const;
             uint16_t at(uint16_t x, uint16_t y) const;
-
-            /**
-             * access to layers
-             * consider naming layers using an enum
-             * eg signals = 1
-            */
-            bool hasLayer(uint16_t layerNum) const;
-
-            void incrementLayer(uint16_t layerNum, Coord loc);
-
-            uint8_t getLayerMagnitude(uint16_t layerNum, Coord loc) const;
- 
-            void fadeLayer(unsigned layerNum);
 
             /**
              * Acces to grid
@@ -84,16 +82,11 @@ namespace BS {
             Column & operator[](uint16_t columnXNum);
             const Column & operator[](uint16_t columnXNum) const;
 
-            unsigned longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist);
-            float getShortProbeBarrierDistance(Coord loc0, Dir dir, unsigned probeDistance);
-            unsigned longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist);
+            unsigned longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist) const;
+            unsigned longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist) const;
 
         private:
-            // the base Grid data layer
             Layer data;
-            
-            // add support for layers above the base grid data
-            std::vector<Layer> layers;
 
             std::vector<Coord> barrierLocations;
             std::vector<Coord> barrierCenters;

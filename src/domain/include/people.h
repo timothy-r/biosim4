@@ -31,17 +31,22 @@ class People {
 public:
     explicit People(Grid &grid);
     void init(unsigned population);
+    unsigned populationSize() const;
     void queueForDeath(const Individual &);
     void drainDeathQueue();
+    bool canMoveTo(Coord destination) const;
     void queueForMove(const Individual &, Coord newLoc);
     void drainMoveQueue();
     unsigned deathQueueSize() const;
 
     // Samples adjacent indices from the stored population, including dead individuals.
     float geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const;
-    // getIndividual() does no error checking -- check first that loc is occupied
-    Individual &getIndividual(Coord loc);
-    const Individual &getIndividual(Coord loc) const;
+    // Estimates the mean from 100 draws with replacement, including dead individuals.
+    // Returns zero for an empty population without drawing from the generator.
+    float averageGenomeLength(RandomUintGenerator &generator) const;
+    // Returns the living individual at this location, or nullptr if there is none.
+    Individual *findIndividual(Coord loc);
+    const Individual *findIndividual(Coord loc) const;
     // Direct access:
     Individual &operator[](uint16_t index);
     const Individual &operator[](uint16_t index) const;

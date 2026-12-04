@@ -66,7 +66,7 @@ namespace BS {
         genome->add(Gene{SENSOR, POPULATION, ACTION, MOVE_RL, 8192});
 
         Grid grid;
-        grid.init(0, 9, 5);
+        grid.init(9, 5);
         grid.set(Coord{2, 3}, 1);
         Individual individual;
         individual.initialize(1, Coord{2, 3}, genome, Dir{}, 4, 1);
@@ -97,7 +97,7 @@ namespace BS {
         genome->add(Gene{SENSOR, SIGNAL0_FWD, ACTION, MOVE_Y, 8192});
 
         Grid grid;
-        grid.init(0, 7, 5);
+        grid.init(7, 5);
         const Coord center{3, 2};
         const Coord east{4, 2};
         grid.set(center, 1);
@@ -155,6 +155,36 @@ namespace BS {
             return 0.25f;
         });
         CHECK(actions[MOVE_X] == Catch::Approx(std::tanh(0.25f)));
+    }
+
+    TEST_CASE("Wiring preserves order within neuron and action connections", "[Individual][NeuralWiring]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{SENSOR, RANDOM, ACTION, MOVE_Y, 8192});
+        genome->add(Gene{SENSOR, LOC_X, NEURON, 6, 4096});
+        genome->add(Gene{NEURON, 6, ACTION, MOVE_X, 8192});
+        genome->add(Gene{SENSOR, RANDOM, NEURON, 2, 4096});
+        genome->add(Gene{SENSOR, LOC_Y, ACTION, MOVE_Y, 8192});
+        genome->add(Gene{NEURON, 2, ACTION, MOVE_X, 8192});
+
+        Individual individual;
+        individual.initialize(1, Coord{}, genome, Dir{}, 4, 8);
+        const std::vector<Gene> expectedConnections{
+            {SENSOR, LOC_X, NEURON, 1, 4096},
+            {SENSOR, RANDOM, NEURON, 0, 4096},
+            {SENSOR, RANDOM, ACTION, MOVE_Y, 8192},
+            {NEURON, 1, ACTION, MOVE_X, 8192},
+            {SENSOR, LOC_Y, ACTION, MOVE_Y, 8192},
+            {NEURON, 0, ACTION, MOVE_X, 8192},
+        };
+        CHECK(individual.nnet.connections == expectedConnections);
+
+        std::vector<Sensor> sensorReads;
+        individual.nnet.feedForward([&](Sensor sensor) {
+            sensorReads.push_back(sensor);
+            return 0.25f;
+        });
+        CHECK(sensorReads == std::vector<Sensor>{LOC_X, RANDOM, RANDOM, LOC_Y});
     }
 
     TEST_CASE("Internal actions update an individual's responsiveness, oscillator, and probe", "[Individual]")

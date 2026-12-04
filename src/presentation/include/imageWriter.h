@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "../../common/include/coord.h"
@@ -21,38 +22,37 @@ namespace BS {
 
 class Grid;
 class People;
-struct Params;
 
 // This holds all data needed to construct one image frame. The data is
 // cached in this structure so that the image writer can work on it in
 // a separate thread while the main thread starts a new simstep.
 struct ImageFrameData {
-    unsigned simStep;
-    unsigned generation;
+    unsigned width;
+    unsigned height;
+    unsigned displayScale;
+    unsigned agentSize;
     std::vector<Coord> indivLocs;
     std::vector<uint8_t> indivColors;
     std::vector<Coord> barrierLocs;
-    typedef std::vector<std::vector<uint8_t>> SignalLayer;  // [x][y]
-    std::vector<SignalLayer> signalLayers; // [layer][x][y]
 };
 
 
 struct ImageWriter {
-    ImageWriter(const Grid &grid, const People &people, const Params &params);
+    ImageWriter(const Grid &grid, const People &people);
     ~ImageWriter() noexcept;
     void startNewGeneration();
-    bool saveVideoFrame(unsigned simStep, unsigned generation);
-    bool saveVideoFrameSync(unsigned simStep, unsigned generation);
-    void saveGenerationVideo(unsigned generation);
+    bool saveVideoFrame(unsigned displayScale, unsigned agentSize);
+    bool saveVideoFrameSync(unsigned displayScale, unsigned agentSize);
+    void saveGenerationVideo(unsigned generation, const std::string &imageDir);
     void abort();
     void saveFrameThread(); // runs in a thread
     std::atomic<unsigned> droppedFrameCount;
 private:
+    void captureFrame(unsigned displayScale, unsigned agentSize);
     void saveOneFrameImmed(const ImageFrameData &data);
 
     const Grid &grid;
     const People &people;
-    const Params &params;
     std::unique_ptr<cimg_library::CImgList<uint8_t>> imageList;
 
     std::atomic<bool> busy;

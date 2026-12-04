@@ -7,7 +7,7 @@ namespace BS {
 TEST_CASE("IndividualBuilder places and respawns individuals in free grid cells", "[IndividualBuilder]")
 {
     Grid grid;
-    grid.init(0, 5, 3);
+    grid.init(5, 3);
     const Coord barrier{1, 1};
     const Coord occupied{4, 2};
     REQUIRE(grid.setBarrier(barrier));

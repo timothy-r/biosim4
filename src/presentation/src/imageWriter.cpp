@@ -3,14 +3,11 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
-#include <thread>
 #include <mutex>
 #include <condition_variable>
-#include <chrono>
 #include "../include/imageWriter.h"
 #include "../../common/include/grid.h"
 #include "../../domain/include/people.h"
-#include "../../application/include/params.h"
 #define cimg_use_opencv 1
 #define cimg_display 0
 #include "CImg.h"
@@ -23,24 +20,22 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
 {
     using namespace cimg_library;
 
-    CImg<uint8_t> image(params.sizeX * params.displayScale, params.sizeY * params.displayScale,
+    const auto scale = data.displayScale;
+    const auto sizeY = data.height;
+
+    CImg<uint8_t> image(data.width * scale, sizeY * scale,
                         1,   // Z depth
                         3,   // color channels
                         255);  // initial value
     uint8_t color[3];
-    std::stringstream imageFilename;
-    imageFilename << params.imageDir << "frame-"
-                  << std::setfill('0') << std::setw(6) << data.generation
-                  << '-' << std::setfill('0') << std::setw(6) << data.simStep
-                  << ".png";
 
     // Draw barrier locations
 
     color[0] = color[1] = color[2] = 0x88;
     for (Coord loc : data.barrierLocs) {
             image.draw_rectangle(
-                loc.x       * params.displayScale - (params.displayScale / 2), ((params.sizeY - loc.y) - 1)   * params.displayScale - (params.displayScale / 2),
-                (loc.x + 1) * params.displayScale, ((params.sizeY - (loc.y - 0))) * params.displayScale,
+                loc.x       * scale - (scale / 2), ((sizeY - loc.y) - 1)   * scale - (scale / 2),
+                (loc.x + 1) * scale, ((sizeY - (loc.y - 0))) * scale,
                 color,  // rgb
                 1.0);  // alpha
     }
@@ -66,22 +61,19 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
             }
 
         image.draw_circle(
-                data.indivLocs[i].x * params.displayScale,
-                ((params.sizeY - data.indivLocs[i].y) - 1) * params.displayScale,
-                params.agentSize,
+                data.indivLocs[i].x * scale,
+                ((sizeY - data.indivLocs[i].y) - 1) * scale,
+                data.agentSize,
                 color,  // rgb
                 1.0);  // alpha
     }
 
-    //image.save_png(imageFilename.str().c_str(), 3);
     imageList->push_back(image);
-
-    //CImgDisplay local(image, "biosim3");
 }
 
 
-ImageWriter::ImageWriter(const Grid &grid, const People &people, const Params &params)
-    : droppedFrameCount{0}, grid{grid}, people{people}, params{params},
+ImageWriter::ImageWriter(const Grid &grid, const People &people)
+    : droppedFrameCount{0}, grid{grid}, people{people},
       imageList{std::make_unique<cimg_library::CImgList<uint8_t>>()},
       busy{true}, dataReady{false}, abortRequested{false}
 {
@@ -101,99 +93,62 @@ void ImageWriter::startNewGeneration()
 
 
 
-// This is a synchronous gate for giving a job to saveFrameThread().
-// Called from the same thread as the main simulator loop thread during
-// single-thread mode.
-// Returns true if the image writer accepts the job; returns false
-// if the image writer is busy. Always called from a single thread
-// and communicates with a single saveFrameThread(), so no need to make
-// a critical section to safeguard the busy flag. When this function
-// sets the busy flag, the caller will immediate see it, so the caller
-// won't call again until busy is clear. When the thread clears the busy
-// flag, it doesn't matter if it's not immediately visible to this
-// function: there's no consequence other than a harmless frame-drop.
-// The condition variable allows the saveFrameThread() to wait until
-// there's a job to do.
-bool ImageWriter::saveVideoFrame(unsigned simStep, unsigned generation)
+// Submit a frame to the worker. The simulation is the sole producer.
+bool ImageWriter::saveVideoFrame(unsigned displayScale, unsigned agentSize)
 {
-    if (!busy) {
-        busy = true;
-        // queue job for saveFrameThread()
-        // We cache a local copy of data from params, grid, and people because
-        // those objects will change by the main thread at the same time our
-        // saveFrameThread() is using it to output a video frame.
-        data.simStep = simStep;
-        data.generation = generation;
-        data.indivLocs.clear();
-        data.indivColors.clear();
-        data.barrierLocs.clear();
-        data.signalLayers.clear();
-        //todo!!!
-        for (uint16_t index = 1; index <= params.population; ++index) {
-            const Individual &indiv = people[index];
-            if (indiv.alive) {
-                data.indivLocs.push_back(indiv.loc);
-                data.indivColors.push_back(indiv.genome->color());
-            }
-        }
-
-        auto const &barrierLocs = grid.getBarrierLocations();
-        for (Coord loc : barrierLocs) {
-            data.barrierLocs.push_back(loc);
-        }
-
-        // tell thread there's a job to do
-        {
-            std::lock_guard<std::mutex> lck(mutex_);
-            dataReady = true;
-        }
-        condVar.notify_one();
-        return true;
-    } else {
-        // image saver thread is busy, drop a frame
+    if (busy) {
         ++droppedFrameCount;
         return false;
     }
+
+    busy = true;
+    captureFrame(displayScale, agentSize);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        dataReady = true;
+    }
+    condVar.notify_one();
+    return true;
 }
 
 
-// Synchronous version, always returns true
-bool ImageWriter::saveVideoFrameSync(unsigned simStep, unsigned generation)
+bool ImageWriter::saveVideoFrameSync(unsigned displayScale, unsigned agentSize)
 {
-    // We cache a local copy of data from params, grid, and people because
-    // those objects will change by the main thread at the same time our
-    // saveFrameThread() is using it to output a video frame.
-    data.simStep = simStep;
-    data.generation = generation;
-    data.indivLocs.clear();
-    data.indivColors.clear();
-    data.barrierLocs.clear();
-    data.signalLayers.clear();
-    //todo!!!
-    for (uint16_t index = 1; index <= params.population; ++index) {
-        const Individual &indiv = people[index];
-        if (indiv.alive) {
-            data.indivLocs.push_back(indiv.loc);
-            data.indivColors.push_back(indiv.genome->color());
-        }
-    }
-
-    auto const &barrierLocs = grid.getBarrierLocations();
-    for (Coord loc : barrierLocs) {
-        data.barrierLocs.push_back(loc);
-    }
-
+    captureFrame(displayScale, agentSize);
     saveOneFrameImmed(data);
     return true;
 }
 
 
+void ImageWriter::captureFrame(unsigned displayScale, unsigned agentSize)
+{
+    data.width = grid.sizeX();
+    data.height = grid.sizeY();
+    data.displayScale = displayScale;
+    data.agentSize = agentSize;
+    data.indivLocs.clear();
+    data.indivColors.clear();
+
+    const auto population = people.populationSize();
+    for (unsigned index = 1; index <= population; ++index) {
+        const Individual &individual = people[index];
+        if (individual.alive) {
+            data.indivLocs.push_back(individual.loc);
+            data.indivColors.push_back(individual.genome->color());
+        }
+    }
+
+    const auto &barriers = grid.getBarrierLocations();
+    data.barrierLocs.assign(barriers.begin(), barriers.end());
+}
+
+
 // ToDo: put save_video() in its own thread
-void ImageWriter::saveGenerationVideo(unsigned generation)
+void ImageWriter::saveGenerationVideo(unsigned generation, const std::string &imageDir)
 {
     if (imageList->size() > 0) {
         std::stringstream videoFilename;
-        videoFilename << params.imageDir.c_str() << "/gen-"
+        videoFilename << imageDir << "/gen-"
                       << std::setfill('0') << std::setw(6) << generation
                       << ".avi";
         cv::setNumThreads(2);
@@ -210,42 +165,37 @@ void ImageWriter::saveGenerationVideo(unsigned generation)
 
 void ImageWriter::abort()
 {
-    busy =true;
-    abortRequested = true;
     {
         std::lock_guard<std::mutex> lck(mutex_);
+        busy = true;
+        abortRequested = true;
         dataReady = true;
     }
     condVar.notify_one();
 }
 
 
-// Runs in a thread; wakes up when there's a video frame to generate.
-// When this wakes up, local copies of Params and People will have been
-// cached for us to use.
+// Renders a captured frame before allowing the producer to reuse its storage.
 void ImageWriter::saveFrameThread()
 {
-    busy = false; // we're ready for business
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        busy = abortRequested;
+    }
     std::cout << "Imagewriter thread started." << std::endl;
 
     while (true) {
         // wait for job on queue
         std::unique_lock<std::mutex> lck(mutex_);
-        condVar.wait(lck, [&]{ return dataReady && busy; });
-        // save frame
+        condVar.wait(lck, [&]{ return dataReady; });
         dataReady = false;
-        busy = false;
 
         if (abortRequested) {
             break;
         }
 
-        // save image frame
         saveOneFrameImmed(data);
-
-        //std::cout << "Image writer thread waiting..." << std::endl;
-        //std::this_thread::sleep_for(std::chrono::seconds(2));
-
+        busy = false;
     }
     std::cout << "Image writer thread exiting." << std::endl;
 }

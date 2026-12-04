@@ -1,4 +1,5 @@
 // grid.cpp
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <cassert>
@@ -11,26 +12,21 @@ namespace BS {
     Grid::Grid() : data {Layer(0, 0)} {}
 
     /**
-     * Allocates space for the 2D grid with layers
+     * Allocates space for the 2D occupancy grid
     */
-    void Grid::init(uint16_t numLayers, uint16_t sizeX, uint16_t sizeY)
+    void Grid::init(uint16_t sizeX, uint16_t sizeY)
     {
         data = Layer(sizeX, sizeY);
-        layers = std::vector<Layer>(numLayers, Layer(sizeX, sizeY));
         barrierLocations.clear();
         barrierCenters.clear();
     }
 
     /**
-     * Empty the grid, all layers and locations
+     * Clears occupancy and barrier metadata
     */
     void Grid::zeroFill()
     { 
         data.zeroFill();
-
-        for (Layer &layer : layers) { 
-            layer.zeroFill();
-        }
 
         barrierLocations.clear();
         barrierCenters.clear();
@@ -64,6 +60,48 @@ namespace BS {
                 }
             }
         }
+    }
+
+    Grid::NeighborhoodCounts Grid::countNeighborhood(Coord center, float radius) const
+    {
+        NeighborhoodCounts counts;
+        visitNeighborhood(center, radius, [&](Coord cell) {
+            ++counts.cells;
+            counts.occupied += isOccupiedAt(cell);
+        });
+        return counts;
+    }
+
+    std::size_t Grid::countEmptyCells() const
+    {
+        std::size_t count = 0;
+        for (unsigned x = 0; x < sizeX(); ++x) {
+            for (unsigned y = 0; y < sizeY(); ++y) {
+                count += at(x, y) == EMPTY;
+            }
+        }
+        return count;
+    }
+
+    unsigned Grid::distanceToNearestCorner(Coord loc) const
+    {
+        assert(sizeX() > 0 && sizeY() > 0);
+        const auto right = static_cast<int16_t>(sizeX() - 1);
+        const auto top = static_cast<int16_t>(sizeY() - 1);
+        return std::min({(Coord{0, 0} - loc).length(), (Coord{0, top} - loc).length(),
+                         (Coord{right, 0} - loc).length(), (Coord{right, top} - loc).length()});
+    }
+
+    std::optional<unsigned> Grid::distanceToNearestBarrierCenter(Coord loc) const
+    {
+        std::optional<unsigned> nearest;
+        for (Coord center : barrierCenters) {
+            const unsigned distance = (loc - center).length();
+            if (!nearest || distance < *nearest) {
+                nearest = distance;
+            }
+        }
+        return nearest;
     }
 
     bool Grid::isInBounds(int16_t x, uint16_t y) const
@@ -115,71 +153,6 @@ namespace BS {
         }
     }
     
-    bool Grid::hasLayer(uint16_t layerNum) const
-    {
-        return layerNum < layers.size();
-    }
-
-    void Grid::incrementLayer(uint16_t layerNum, Coord loc)
-    {
-        if (hasLayer(layerNum) && isInBounds(loc)){
-
-            // constexpr float radius = 1.5;
-            // constexpr uint8_t centerIncreaseAmount = 2;
-            // constexpr uint8_t neighborIncreaseAmount = 1;
-
-            // #pragma omp critical
-            // {
-            //     visitNeighborhood(loc, radius, [layerNum](Coord loc) {
-            //         if (signals[layerNum][loc.x][loc.y] < SIGNAL_MAX) {
-            //             signals[layerNum][loc.x][loc.y] =
-            //                     std::min<unsigned>(SIGNAL_MAX,
-            //                                     signals[layerNum][loc.x][loc.y] + neighborIncreaseAmount);
-            //         }
-            //     });
-
-            //     if (layers[layerNum][loc.x][loc.y] < SIGNAL_MAX) {
-            //         layers[layerNum][loc.x][loc.y] =
-            //                     std::min<unsigned>(SIGNAL_MAX,
-            //                                     layers[layerNum][loc.x][loc.y] + centerIncreaseAmount);
-            //     }
-            // }
-        }
-    }
-    
-    /**
-    */
-    uint8_t Grid::getLayerMagnitude(uint16_t layerNum, Coord loc) const
-    {   
-        if (hasLayer(layerNum) && isInBounds(loc)){
-            return layers[layerNum][loc.x][loc.y];
-        } else {
-            return 0;
-        }
-    }
-    
-    /**
-     * Iterates over the whole area of a single layer, reducing the value of each cell
-     * use a GridRectangle  
-     * TODO: parameterize fadeAmount, as an instance property?
-    */
-    void Grid::fadeLayer(unsigned layerNum)
-    {
-        constexpr unsigned fadeAmount = 1;
-
-        if (hasLayer(layerNum)) {
-            for (int16_t x = 0; x < sizeX(); ++x) {
-                for (int16_t y = 0; y < sizeY(); ++y) {
-                    if (layers[layerNum][x][y] >= fadeAmount) {
-                        layers[layerNum][x][y] -= fadeAmount;  // fade center cell
-                    } else {
-                        layers[layerNum][x][y] = 0;
-                    }
-                }
-            }
-        }
-    }
-
     bool Grid::set(Coord loc, uint16_t val)
     { 
         if (isInBounds(loc)){
@@ -261,7 +234,7 @@ namespace BS {
     // If the distance to the border is less than the longProbeDist distance
     // and no barriers are found, returns longProbeDist.
     // Returns 0..longProbeDist.
-    unsigned Grid::longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist)
+    unsigned Grid::longProbeBarrierFwd(Coord loc, Dir dir, unsigned longProbeDist) const
     {
         assert(longProbeDist > 0);
         unsigned count = 0;
@@ -279,53 +252,11 @@ namespace BS {
         }
     }
 
-    // Converts the number of locations (not including loc) to the next barrier location
-    // along opposite directions of the specified axis to the sensor range. If no barriers
-    // are found, the result is sensor mid-range. Ignores agents in the path.
-    float Grid::getShortProbeBarrierDistance(Coord loc0, Dir dir, unsigned probeDistance)
-    {
-        unsigned countFwd = 0;
-        unsigned countRev = 0;
-        Coord loc = loc0 + dir;
-        unsigned numLocsToTest = probeDistance;
-
-        // Scan positive direction
-        while (numLocsToTest > 0 && isInBounds(loc) && !isBarrierAt(loc)) {
-            ++countFwd;
-            loc = loc + dir;
-            --numLocsToTest;
-        }
-        if (numLocsToTest > 0 && !isInBounds(loc)) {
-            countFwd = probeDistance;
-        }
-
-        // Scan negative direction
-        numLocsToTest = probeDistance;
-        loc = loc0 - dir;
-
-        while (numLocsToTest > 0 && isInBounds(loc) && !isBarrierAt(loc)) {
-            ++countRev;
-            loc = loc - dir;
-            --numLocsToTest;
-        }
-
-        if (numLocsToTest > 0 && !isInBounds(loc)) {
-            countRev = probeDistance;
-        }
-
-        /**
-         * TODO: does this belong in Grid? and if not where?
-        */
-        float sensorVal = ((countFwd - countRev) + probeDistance); // convert to 0..2*probeDistance
-        sensorVal = (sensorVal / 2.0) / probeDistance; // convert to 0.0..1.0
-        return sensorVal;
-    }
-
     // Returns the number of locations to the next agent in the specified
     // direction, not including loc. If the probe encounters a boundary or a
     // barrier before reaching the longProbeDist distance, returns longProbeDist.
     // Returns 0..longProbeDist.
-    unsigned Grid::longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist)
+    unsigned Grid::longProbePopulationFwd(Coord loc, Dir dir, unsigned longProbeDist) const
     {
         assert(longProbeDist > 0);
         unsigned count = 0;

@@ -24,7 +24,7 @@ struct ActionWorld {
 
     ActionWorld()
     {
-        grid.init(1, 6, 5);
+        grid.init(6, 5);
         signals.init(1);
         people.init(1);
         generator.initialize(true, 12345);
@@ -36,7 +36,7 @@ struct ActionWorld {
 
     void execute(unsigned curveK = 2)
     {
-        executeActions(people[1], actionLevels, grid, people, signals, generator, curveK, false);
+        executeActions(people[1], actionLevels, people, signals, generator, curveK, false);
     }
 };
 

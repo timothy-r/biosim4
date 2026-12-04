@@ -27,16 +27,20 @@ set(
     ../src/application/test/test_application.cpp
     ../src/presentation/test/test_presentation.cpp
 
+    ../src/domain/test/test_challenge.cpp
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
     ../src/domain/test/test_connectionList.cpp
     ../src/domain/test/test_executeActions.cpp
     ../src/domain/test/test_neuralNet.cpp
+    ../src/domain/test/test_neuralNetBuilder.cpp
     ../src/domain/test/test_genomeBuilder.cpp
+    ../src/domain/test/test_genomeMutator.cpp
     ../src/domain/test/test_genome.cpp
     ../src/domain/test/test_individual.cpp
     ../src/domain/test/test_individualSensorContext.cpp
     ../src/domain/test/test_individualBuilder.cpp
+    ../src/domain/test/test_parentSelector.cpp
     ../src/domain/test/test_people.cpp
     ../src/domain/test/test_signals.cpp
 

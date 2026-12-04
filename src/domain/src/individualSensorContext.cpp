@@ -6,6 +6,21 @@
 
 namespace BS {
 
+float IndividualSensorContext::getPopulationDensity(Coord loc) const
+{
+    const auto neighborhood = grid.countNeighborhood(loc, populationSensorRadius);
+    return static_cast<float>(neighborhood.occupied) / neighborhood.cells;
+}
+
+float IndividualSensorContext::getShortProbeBarrierSensorValue(Coord loc, Dir dir) const
+{
+    const auto range = shortProbeBarrierDistance;
+    const auto forward = grid.longProbeBarrierFwd(loc, dir, range);
+    const auto reverse = grid.longProbeBarrierFwd(loc, dir.rotate180Deg(), range);
+    const float shiftedDistance = forward + (range - reverse);
+    return (shiftedDistance / 2.0) / range;
+}
+
 float IndividualSensorContext::getPopulationDensityAlongAxis(Coord loc, Dir dir) const
 {
     // Converts the population along the specified axis to the sensor range. The

@@ -14,10 +14,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-            uint16_t numLayers = 1;
             uint16_t sizeX = 12;
             uint16_t sizeY = 12;
-            g.init(numLayers, sizeX, sizeY);
+            g.init(sizeX, sizeY);
 
 
         GridBuilder b = GridBuilder(randomUint);
@@ -38,10 +37,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 12;
         uint16_t sizeY = 12;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         GridBuilder b = GridBuilder(randomUint);
 
@@ -67,10 +65,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         GridBuilder b = GridBuilder(randomUint);
 
@@ -96,7 +93,7 @@ namespace BS {
         }
 
         Grid grid;
-        grid.init(0, width, height);
+        grid.init(width, height);
         RandomUintGenerator generator;
         generator.initialize(true, 12345);
         GridBuilder builder(generator);
@@ -119,10 +116,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 64;
         uint16_t sizeY = 64;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         int16_t minX = g.sizeX() / 4;
         int16_t maxX = minX + g.sizeX() / 2;
@@ -147,10 +143,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         GridBuilder b = GridBuilder(randomUint);
 
@@ -166,10 +161,9 @@ namespace BS {
         randomUint.initialize(true, 12345678);
 
         Grid g = Grid();
-        uint16_t numLayers = 1;
         uint16_t sizeX = 128;
         uint16_t sizeY = 128;
-        g.init(numLayers, sizeX, sizeY);
+        g.init(sizeX, sizeY);
 
         GridBuilder b = GridBuilder(randomUint);
 

@@ -13,9 +13,9 @@ void SimulationPresentation::printSensorsActions()
     BS::printSensorsActions();
 }
 
-void SimulationPresentation::startWorld(const Grid &grid, const People &people, const Params &params)
+void SimulationPresentation::startWorld(const Grid &grid, const People &people)
 {
-    imageWriter.emplace(grid, people, params);
+    imageWriter.emplace(grid, people);
 }
 
 void SimulationPresentation::reportInvalidSensorReading(Sensor sensor, float value)
@@ -23,16 +23,16 @@ void SimulationPresentation::reportInvalidSensorReading(Sensor sensor, float val
     std::cout << "sensorVal=" << static_cast<int>(value) << " for " << sensorName(sensor) << std::endl;
 }
 
-void SimulationPresentation::saveVideoFrame(unsigned simStep, unsigned generation)
+void SimulationPresentation::saveVideoFrame(unsigned, unsigned, unsigned displayScale, unsigned agentSize)
 {
-    if (!imageWriter->saveVideoFrameSync(simStep, generation)) {
+    if (!imageWriter->saveVideoFrameSync(displayScale, agentSize)) {
         std::cout << "imageWriter busy" << std::endl;
     }
 }
 
-void SimulationPresentation::saveGenerationVideo(unsigned generation)
+void SimulationPresentation::saveGenerationVideo(unsigned generation, const std::string &imageDir)
 {
-    imageWriter->saveGenerationVideo(generation);
+    imageWriter->saveGenerationVideo(generation, imageDir);
 }
 
 void SimulationPresentation::updateGraphLog(const std::string &command)
@@ -40,10 +40,9 @@ void SimulationPresentation::updateGraphLog(const std::string &command)
     [[maybe_unused]] const int status = std::system(command.c_str());
 }
 
-void SimulationPresentation::appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
-                                             const People &people, const Params &params, RandomUintGenerator &generator)
+bool SimulationPresentation::appendEpochLog(const EpochLogEntry &entry, const std::string &logDir)
 {
-    BS::appendEpochLog(generation, survivors, murderCount, people, params, generator);
+    return BS::appendEpochLog(entry, logDir);
 }
 
 void SimulationPresentation::displaySampleGenomes(const People &people, unsigned populationSize, unsigned count)

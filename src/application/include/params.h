@@ -8,14 +8,39 @@
 
 namespace BS {
 
+// Settings fixed when the simulation initializes its world and workers.
+struct StartupSettings {
+    uint16_t sizeX;
+    uint16_t sizeY;
+    unsigned population;
+    unsigned signalLayers;
+    unsigned numThreads;
+    bool deterministic;
+    unsigned RNGSeed;
+    unsigned genomeInitialLengthMin;
+    unsigned genomeInitialLengthMax;
+    unsigned genomeMaxLength;
+
+    bool operator==(const StartupSettings &other) const
+    {
+        return sizeX == other.sizeX
+            && sizeY == other.sizeY
+            && population == other.population
+            && signalLayers == other.signalLayers
+            && numThreads == other.numThreads
+            && deterministic == other.deterministic
+            && RNGSeed == other.RNGSeed
+            && genomeInitialLengthMin == other.genomeInitialLengthMin
+            && genomeInitialLengthMax == other.genomeInitialLengthMax
+            && genomeMaxLength == other.genomeMaxLength;
+    }
+};
+
 // Simulation settings loaded by ParamManager.
 struct Params {
-    unsigned population; // >= 0
+    StartupSettings startup;
     unsigned stepsPerGeneration; // > 0
     unsigned maxGenerations; // >= 0
-    unsigned numThreads; // > 0
-    unsigned signalLayers; // >= 1
-    unsigned genomeMaxLength; // > 0
     unsigned maxNumberNeurons; // > 0
     double pointMutationRate; // 0.0..1.0
     double geneInsertionDeletionRate; // 0.0..1.0
@@ -25,11 +50,9 @@ struct Params {
     bool chooseParentsByFitness;
     float populationSensorRadius; // > 0.0
     unsigned signalSensorRadius; // > 0
-    float responsiveness; // >= 0.0
     unsigned responsivenessCurveKFactor; // 1, 2, 3, or 4
     unsigned longProbeDistance; // > 0
     unsigned shortProbeBarrierDistance; // > 0
-    float valenceSaturationMag;
     bool saveVideo;
     unsigned videoStride; // > 0
     unsigned videoSaveFirstFrames; // >= 0, overrides videoStride
@@ -42,20 +65,10 @@ struct Params {
     unsigned updateGraphLogStride; // > 0
     unsigned challenge;
     unsigned barrierType; // >= 0
-    bool deterministic;
-    unsigned RNGSeed; // >= 0
 
-    // These must not change after initialization
-    uint16_t sizeX; // 2..0x10000
-    uint16_t sizeY; // 2..0x10000
-    unsigned genomeInitialLengthMin; // > 0 and < genomeInitialLengthMax
-    unsigned genomeInitialLengthMax; // > 0 and < genomeInitialLengthMin
     std::string logDir;
     std::string imageDir;
     std::string graphLogUpdateCommand;
-
-    // These are updated automatically and not set via the parameter file
-    unsigned parameterChangeGenerationNumber; // the most recent generation number that an automatic parameter change occured at
 };
 
 } // end namespace BS

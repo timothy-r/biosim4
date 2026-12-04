@@ -9,7 +9,9 @@
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 
-#include <array>
+#include <opencv2/core.hpp>
+#include <opencv2/videoio.hpp>
+
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -17,7 +19,6 @@
 #include <set>
 #include <sstream>
 #include <string>
-#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -158,12 +159,18 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
 
     const auto video = directory.path() / "gen-000007.avi";
     REQUIRE(std::filesystem::is_regular_file(video));
-    std::ifstream stream(video, std::ios::binary);
-    std::array<char, 12> header{};
-    REQUIRE(static_cast<bool>(stream.read(header.data(), header.size())));
-    CHECK(std::string_view(header.data(), 4) == "RIFF");
-    CHECK(std::string_view(header.data() + 8, 4) == "AVI ");
-    CHECK(std::filesystem::file_size(video) > header.size());
+    cv::VideoCapture capture(video.string());
+    REQUIRE(capture.isOpened());
+
+    cv::Mat frame;
+    for (unsigned index = 0; index < 2; ++index) {
+        CAPTURE(index);
+        REQUIRE(capture.read(frame));
+        CHECK(frame.cols == params.sizeX * params.displayScale);
+        CHECK(frame.rows == params.sizeY * params.displayScale);
+    }
+    CHECK_FALSE(capture.read(frame));
+    capture.release();
 
     presentation.saveGenerationVideo(8);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000008.avi"));

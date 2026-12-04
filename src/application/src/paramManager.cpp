@@ -1,4 +1,5 @@
 #include "../include/paramManager.h"
+#include "../../domain/include/people.h"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 
 // To add a parameter, update Params, setDefaults(), ingestParameter(), and biosim4.ini.
 
@@ -315,12 +318,73 @@ void ParamManager::updateFromConfigFile(unsigned generationNumber)
 }
 
 
-// Check parameter ranges, reasonableness, coherency, whatever. This is
-// typically called only once after the parameters are first read.
-void ParamManager::checkParameters()
+namespace {
+
+bool usesHamming(GenomeComparisonMethod method)
 {
+    return method == GenomeComparisonMethod::HammingBits || method == GenomeComparisonMethod::HammingBytes;
+}
+
+const char *genomeConfigurationError(const Params &params)
+{
+    if (usesHamming(params.genomeComparisonMethod)
+        && (params.genomeInitialLengthMin != params.genomeInitialLengthMax
+            || params.geneInsertionDeletionRate != 0.0)) {
+        return "Hamming genome comparison requires fixed-length genomes. "
+               "Use genomeComparisonMethod = 0 (Jaro-Winkler) for variable lengths.";
+    }
+    return nullptr;
+}
+
+bool hasUniformGenomeLength(const People &people, unsigned population)
+{
+    const auto length = people[1].genome->size();
+    for (unsigned index = 2; index <= population; ++index) {
+        if (people[index].genome->size() != length) {
+            return false;
+        }
+    }
+    return true;
+}
+
+auto startupSettings(Params &params)
+{
+    return std::tie(params.population, params.sizeX, params.sizeY, params.signalLayers,
+                    params.numThreads, params.genomeInitialLengthMin, params.genomeInitialLengthMax,
+                    params.genomeMaxLength);
+}
+
+} // namespace
+
+void ParamManager::checkParameters() const
+{
+    if (const auto *error = genomeConfigurationError(privParams)) {
+        throw std::invalid_argument(error);
+    }
     if (privParams.deterministic && privParams.numThreads != 1) {
         std::cerr << "Warning: When deterministic is true, you probably want to set numThreads = 1." << std::endl;
+    }
+}
+
+void ParamManager::reloadFromConfigFile(unsigned generationNumber, const People &people)
+{
+    auto previous = privParams;
+    updateFromConfigFile(generationNumber);
+
+    if (startupSettings(privParams) != startupSettings(previous)) {
+        startupSettings(privParams) = startupSettings(previous);
+        std::cerr << "Ignoring changes to startup-only world or genome settings.\n";
+    }
+
+    const char *error = genomeConfigurationError(privParams);
+    if (!error && usesHamming(privParams.genomeComparisonMethod) && !usesHamming(previous.genomeComparisonMethod)
+        && !hasUniformGenomeLength(people, privParams.population)) {
+        error = "Cannot switch to Hamming genome comparison while the population has mixed genome lengths.";
+    }
+    if (error) {
+        privParams.genomeComparisonMethod = previous.genomeComparisonMethod;
+        privParams.geneInsertionDeletionRate = previous.geneInsertionDeletionRate;
+        std::cerr << "Ignoring incompatible genome settings: " << error << '\n';
     }
 }
 

@@ -6,13 +6,16 @@
 
 namespace BS {
 
+class People;
+
 class ParamManager {
 public:
     const Params &getParamRef() const;
     void setDefaults();
     void registerConfigFile(const char *filename);
     void updateFromConfigFile(unsigned generationNumber);
-    void checkParameters();
+    void checkParameters() const;
+    void reloadFromConfigFile(unsigned generationNumber, const People &people);
 
 private:
     void ingestParameter(std::string name, std::string val);

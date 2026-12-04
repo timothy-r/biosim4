@@ -59,8 +59,10 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(Catch2)
 
+find_package(OpenCV REQUIRED COMPONENTS core videoio)
+
 add_executable(${exe_name} ${sources})
-target_include_directories(${exe_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(${exe_name} PRIVATE biosim4_presentation Catch2::Catch2WithMain)
+target_include_directories(${exe_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(${exe_name} PRIVATE biosim4_presentation Catch2::Catch2WithMain ${OpenCV_LIBS})
 
 install(TARGETS ${exe_name} DESTINATION bin)

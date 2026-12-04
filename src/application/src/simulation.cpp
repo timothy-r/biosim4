@@ -794,13 +794,12 @@ The threads are:
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
-    output.printSensorsActions(); // show the agents' capabilities
-
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
-    paramManager.checkParameters(); // check and report any problems
+    paramManager.checkParameters();
 
+    output.printSensorsActions();
     initializeWorld();
 
     unsigned generation = 0;
@@ -842,7 +841,7 @@ void Simulation::run(int argc, char **argv)
             #pragma omp single
             {
                 endOfGeneration(generation);
-                paramManager.updateFromConfigFile(generation + 1);
+                paramManager.reloadFromConfigFile(generation + 1, people);
                 unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
                 if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
                     output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);

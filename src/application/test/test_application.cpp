@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,6 +26,14 @@ public:
         file << contents;
         file.close();
         REQUIRE(file.good());
+    }
+
+    void run(Simulation &simulation) const
+    {
+        std::string program = "biosim4";
+        std::string filename = config;
+        char *argv[] = {program.data(), filename.data(), nullptr};
+        simulation.run(2, argv);
     }
 
     std::string config = (directory.path() / "test.ini").string();
@@ -266,6 +275,10 @@ public:
         unsigned survivors;
         unsigned deaths;
         unsigned firstIndividualAge;
+        unsigned population;
+        GenomeComparisonMethod comparisonMethod;
+        bool mixedGenomeLengths;
+        float geneticDiversity;
     };
 
     void printSensorsActions() override { ++sensorActionReports; }
@@ -294,9 +307,17 @@ public:
     }
 
     void appendEpochLog(unsigned generation, unsigned survivors, unsigned deaths,
-                        const People &people, const Params &, RandomUintGenerator &) override
+                        const People &people, const Params &params, RandomUintGenerator &generator) override
     {
-        epochs.push_back({generation, survivors, deaths, people[1].age});
+        const auto firstLength = people[1].genome->size();
+        bool mixedGenomeLengths = false;
+        for (unsigned index = 2; index <= params.population; ++index) {
+            mixedGenomeLengths |= (people[index].genome->size() != firstLength);
+        }
+        auto samplingGenerator = generator;
+        const auto diversity = people.geneticDiversity(params.genomeComparisonMethod, samplingGenerator);
+        epochs.push_back({generation, survivors, deaths, people[1].age, params.population,
+                          params.genomeComparisonMethod, mixedGenomeLengths, diversity});
     }
 
     void displaySampleGenomes(const People &, unsigned population, unsigned count) override
@@ -356,10 +377,7 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations th
 
     RecordingOutput output;
     Simulation simulation(output);
-    std::string program = "biosim4";
-    std::string filename = config;
-    char *argv[] = {program.data(), filename.data(), nullptr};
-    simulation.run(2, argv);
+    run(simulation);
 
     CHECK(output.sensorActionReports == 1);
     CHECK(output.worldStarts == 1);
@@ -394,6 +412,134 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations th
         CHECK(output.frames.empty());
         CHECK(output.videos.empty());
         CHECK(output.graphUpdates.empty());
+    }
+}
+
+constexpr std::string_view regressionSettings = R"ini(
+    sizeX = 16
+    sizeY = 12
+    population = 24
+    stepsPerGeneration = 2
+    maxGenerations = 3
+    challenge = 7
+    numThreads = 1
+    deterministic = true
+    RNGSeed = 12345
+    saveVideo = false
+    updateGraphLog = false
+)ini";
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation ignores a scheduled population increase but applies safe reloads",
+                 "[Application][Simulation][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        population@1 = 100
+        sizeX@1 = 20
+        numThreads@1 = 4
+        stepsPerGeneration@1 = 3
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.worldStarts == 1);
+    CHECK(output.initialPopulation == 24);
+    CHECK(output.worldWidth == 16);
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs[0].firstIndividualAge == 2);
+    CHECK(output.epochs[1].firstIndividualAge == 3);
+    CHECK(output.epochs[2].firstIndividualAge == 3);
+    for (const auto &epoch : output.epochs) {
+        CAPTURE(epoch.generation);
+        CHECK(epoch.population == 24);
+        CHECK(epoch.survivors <= 24);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects variable genome lengths with Hamming before creating the world",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    std::string settings(regressionSettings);
+    SECTION("Hamming Bits with unequal initial lengths")
+    {
+        settings += "\ngenomeInitialLengthMin = 12\ngenomeInitialLengthMax = 16\n";
+    }
+    SECTION("Hamming Bytes with unequal initial lengths")
+    {
+        settings += "\ngenomeInitialLengthMin = 12\ngenomeInitialLengthMax = 16\ngenomeComparisonMethod = 2\n";
+    }
+    SECTION("Hamming Bits with length-changing mutations")
+    {
+        settings += "\ngeneInsertionDeletionRate = 0.25\n";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_AS(run(simulation), std::invalid_argument);
+    CHECK(output.worldStarts == 0);
+    CHECK(output.epochs.empty());
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation runs and reports diversity with Jaro-Winkler and mixed-length genomes",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        genomeInitialLengthMin = 12
+        genomeInitialLengthMax = 16
+        genomeComparisonMethod = 0
+        genomeComparisonMethod@1 = 1
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs.front().mixedGenomeLengths);
+    CHECK(output.epochs.front().geneticDiversity > 0.0f);
+    for (const auto &epoch : output.epochs) {
+        CAPTURE(epoch.generation);
+        CHECK(epoch.comparisonMethod == GenomeComparisonMethod::JaroWinkler);
+        CHECK(epoch.geneticDiversity >= 0.0f);
+        CHECK(epoch.geneticDiversity <= 1.0f);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengths of the existing genomes",
+                 "[Application][ParamManager][GenomeComparison][Reload]")
+{
+    writeConfig(R"ini(
+        population = 2
+        genomeComparisonMethod = 0
+        genomeComparisonMethod@1 = 1
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    manager.checkParameters();
+
+    Grid grid;
+    People people(grid);
+    people.init(manager.getParamRef().population);
+    people[1].genome = std::make_shared<Genome>();
+    people[2].genome = std::make_shared<Genome>();
+    const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};
+    people[1].genome->add(gene);
+    people[2].genome->add(gene);
+
+    SECTION("An equal-length population can switch")
+    {
+        manager.reloadFromConfigFile(1, people);
+        CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
+    }
+    SECTION("A mixed-length population keeps Jaro-Winkler")
+    {
+        people[2].genome->add(gene);
+        manager.reloadFromConfigFile(1, people);
+        CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::JaroWinkler);
     }
 }
 

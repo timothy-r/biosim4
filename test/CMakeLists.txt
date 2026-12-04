@@ -35,6 +35,7 @@ set(
     ../src/domain/test/test_neuralNet.cpp
     ../src/domain/test/test_neuralNetBuilder.cpp
     ../src/domain/test/test_genomeBuilder.cpp
+    ../src/domain/test/test_genomeMutator.cpp
     ../src/domain/test/test_genome.cpp
     ../src/domain/test/test_individual.cpp
     ../src/domain/test/test_individualSensorContext.cpp

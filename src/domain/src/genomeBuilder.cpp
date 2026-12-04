@@ -5,9 +5,14 @@
 
 namespace BS
 {
-    GenomeBuilder::GenomeBuilder(RandomUintGenerator &r, unsigned min, unsigned max, unsigned gml, double pmr, double gidr, double dr, bool sr, bool cp) : 
-        randomUint{r}, minLength{min}, maxLength{max}, genomeMaxLength{gml}, pointMutationRate{pmr}, geneInsertionDeletionRate{gidr}, deletionRatio{dr}, sexualReproduction{sr}, chooseParentsByFitness{cp}
-    {}
+    GenomeBuilder::GenomeBuilder(RandomUintGenerator &generator, unsigned minLength, unsigned maxLength,
+                                 unsigned genomeMaxLength, double pointMutationRate, double insertionDeletionRate,
+                                 double deletionRatio, bool sexualReproduction, bool chooseParentsByFitness)
+        : randomUint{generator}, minLength{minLength}, maxLength{maxLength},
+          mutator{generator, {genomeMaxLength, pointMutationRate, insertionDeletionRate, deletionRatio}},
+          sexualReproduction{sexualReproduction}, chooseParentsByFitness{chooseParentsByFitness}
+    {
+    }
 
     std::shared_ptr<Genome> GenomeBuilder::makeRandomGenome()
     {
@@ -15,23 +20,10 @@ namespace BS
 
         unsigned length = randomUint(minLength, maxLength);
         for (unsigned n = 0; n < length; ++n) {
-            genome->add(makeRandomGene());
+            genome->add(Gene::random(randomUint));
         }
 
         return genome;
-    }
-
-    Gene GenomeBuilder::makeRandomGene()
-    {
-        Gene gene;
-
-        gene.sourceType = randomUint() & 1;
-        gene.sourceNum = (uint16_t)randomUint(0, 0x7fff);
-        gene.sinkType = randomUint() & 1;
-        gene.sinkNum = (uint16_t)randomUint(0, 0x7fff);
-        gene.weight =  randomUint(0, 0xffff) - 0x8000; 
-
-        return gene;
     }
 
     // This generates a child genome from one or two parent genomes.
@@ -122,27 +114,8 @@ namespace BS
             assert(!genome->empty());
         }
 
-        randomInsertDeletion(genome);
-        assert(!genome->empty());
-
-        applyPointMutations(genome);
-        
-        assert(!genome->empty());
-        assert(genome->size() <= genomeMaxLength);
-
+        mutator.mutate(*genome);
         return genome;
-    }
-
-    // This function causes point mutations in a genome with a probability defined
-    // by the parameter p.pointMutationRate.
-    void GenomeBuilder::applyPointMutations(std::shared_ptr<Genome> genome)
-    {
-        unsigned numberOfGenes = genome->size();
-        while (numberOfGenes-- > 0) {
-            if ((randomUint() / (float)RANDOM_UINT_MAX) < pointMutationRate) {
-                randomBitFlip(genome);
-            }
-        }
     }
 
     // If the genome is longer than the prescribed length, and if it's longer
@@ -157,59 +130,6 @@ namespace BS
                 genome->erase(genesToRemove);
             } else {
                 genome->eraseBack(genesToRemove);
-            }
-        }
-    }
-
-    // This applies a point mutation at a random bit in a genome.
-    void GenomeBuilder::randomBitFlip(std::shared_ptr<Genome> genome)
-    {
-        int method = 1;
-
-        unsigned byteIndex = randomUint(0, genome->size() - 1) * sizeof(Gene);
-        unsigned elementIndex = randomUint(0, genome->size() - 1);
-        uint8_t bitIndex8 = 1 << randomUint(0, 7);
-
-        if (method == 0) {
-            // ((uint8_t *)&genome[0])[byteIndex] ^= bitIndex8;
-        } else if (method == 1) {
-            float chance = randomUint() / (float)RANDOM_UINT_MAX; // 0..1
-            
-            Gene &gene = genome->geneAt(elementIndex);
-
-            if (chance < 0.2) { // sourceType
-                gene.sourceType ^= 1;
-            } else if (chance < 0.4) { // sinkType
-                gene.sinkType ^= 1;
-            } else if (chance < 0.6) { // sourceNum
-                gene.sourceNum ^= bitIndex8;
-            } else if (chance < 0.8) { // sinkNum
-                gene.sinkNum ^= bitIndex8;
-            } else { // weight
-                gene.weight ^= (1 << randomUint(1, 15));
-            }
-        } else {
-            assert(false);
-        }
-    }
-
-    // Inserts or removes a single gene from the genome. This is
-    // used only when the simulator is configured to allow genomes of
-    // unequal lengths during a simulation.
-    void GenomeBuilder::randomInsertDeletion(std::shared_ptr<Genome> genome)
-    {
-        float probability = geneInsertionDeletionRate;
-        if (randomUint() / (float)RANDOM_UINT_MAX < probability) {
-            if (randomUint() / (float)RANDOM_UINT_MAX < deletionRatio) {
-                // deletion
-                if (genome->size() > 1) {
-                    genome->eraseAt(randomUint(0, genome->size() - 1));
-                    // genome.erase(genome.begin() + randomUint(0, genome.size() - 1));
-                }
-            } else if (genome->size() < genomeMaxLength) {
-                // insertion
-                //genome.insert(genome.begin() + randomUint(0, genome.size() - 1), makeRandomGene());
-                genome->add(makeRandomGene());
             }
         }
     }

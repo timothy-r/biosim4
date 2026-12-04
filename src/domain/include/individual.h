@@ -37,7 +37,7 @@ class Individual {
         NeuralNet nnet;   // derived from .genome
 
         float responsiveness;  // 0.0..1.0 (0 is like asleep)
-        unsigned oscPeriod; // 2..4*p.stepsPerGeneration (TBD, see executeActions())
+        unsigned oscPeriod; // oscillator period in simulation steps
         unsigned longProbeDist; // distance for long forward probe for obstructions
         Dir lastMoveDir;  // direction of last movement
         unsigned challengeBits; // modified when the indiv accomplishes some task
@@ -46,6 +46,8 @@ class Individual {
         void initialize(uint16_t index, Coord loc, std::shared_ptr<Genome> genome, Dir lastMove, unsigned dist, unsigned maxNumberNeurons);
 
         std::array<float, Action::NUM_ACTIONS> feedForward(unsigned simStep, const IndividualSensorContext &context); // reads sensors, returns actions
+
+        void applyInternalActions(const std::array<float, Action::NUM_ACTIONS> &actionLevels);
 
         float distanceMoved()const;
 

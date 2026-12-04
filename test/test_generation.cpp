@@ -23,6 +23,7 @@ const Params generationParams = [] {
     params.genomeMaxLength = 8;
     params.maxNumberNeurons = 4;
     params.longProbeDistance = 7;
+    params.responsivenessCurveKFactor = 2;
     return params;
 }();
 } // namespace

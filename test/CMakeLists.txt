@@ -39,8 +39,10 @@ set(
     
     ../src/common/src/random.cpp
     ../src/common/src/dirFactory.cpp
+    ../src/executeActions.cpp
     ../src/spawnNewGeneration.cpp
     ../src/survival-criteria.cpp
+    test_executeActions.cpp
     test_generation.cpp
     
 

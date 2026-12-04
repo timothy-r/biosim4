@@ -74,40 +74,10 @@ void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &a
     // for how to enable sensors and actions during compilation.
     auto isEnabled = [](enum Action action){ return (int)action < (int)Action::NUM_ACTIONS; };
 
-    // Responsiveness action - convert neuron action level from arbitrary float range
-    // to the range 0.0..1.0. If this action neuron is enabled but not driven, will
-    // default to mid-level 0.5.
-    if (isEnabled(Action::SET_RESPONSIVENESS)) {
-        float level = actionLevels[Action::SET_RESPONSIVENESS]; // default 0.0
-        level = (std::tanh(level) + 1.0) / 2.0; // convert to 0.0..1.0
-        indiv.responsiveness = level;
-    }
+    indiv.applyInternalActions(actionLevels);
 
-    // For the rest of the action outputs, we'll apply an adjusted responsiveness
-    // factor (see responseCurve() for more info). Range 0.0..1.0.
+    // The remaining actions use responsiveness adjusted by the response curve.
     float responsivenessAdjusted = responseCurve(indiv.responsiveness);
-
-    // Oscillator period action - convert action level nonlinearly to
-    // 2..4*p.stepsPerGeneration. If this action neuron is enabled but not driven,
-    // will default to 1.5 + e^(3.5) = a period of 34 simSteps.
-    if (isEnabled(Action::SET_OSCILLATOR_PERIOD)) {
-        auto periodf = actionLevels[Action::SET_OSCILLATOR_PERIOD];
-        float newPeriodf01 = (std::tanh(periodf) + 1.0) / 2.0; // convert to 0.0..1.0
-        unsigned newPeriod = 1 + (int)(1.5 + std::exp(7.0 * newPeriodf01));
-        assert(newPeriod >= 2 && newPeriod <= 2048);
-        indiv.oscPeriod = newPeriod;
-    }
-
-    // Set longProbeDistance - convert action level to 1..maxLongProbeDistance.
-    // If this action neuron is enabled but not driven, will default to
-    // mid-level period of 17 simSteps.
-    if (isEnabled(Action::SET_LONGPROBE_DIST)) {
-        constexpr unsigned maxLongProbeDistance = 32;
-        float level = actionLevels[SET_LONGPROBE_DIST];
-        level = (std::tanh(level) + 1.0) / 2.0; // convert to 0.0..1.0
-        level = 1 + level * maxLongProbeDistance;
-        indiv.longProbeDist = (unsigned)level;
-    }
 
     // Emit signal0 - if this action value is below a threshold, nothing emitted.
     // Otherwise convert the action value to a probability of emitting one unit of

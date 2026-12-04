@@ -127,6 +127,30 @@ namespace BS {
         });
     }
 
+    void Individual::applyInternalActions(const std::array<float, Action::NUM_ACTIONS> &actionLevels)
+    {
+        const auto normalized = [&actionLevels](Action action) -> float {
+            return (std::tanh(actionLevels[action]) + 1.0) / 2.0;
+        };
+
+        if constexpr (Action::SET_RESPONSIVENESS < Action::NUM_ACTIONS) {
+            responsiveness = normalized(Action::SET_RESPONSIVENESS);
+        }
+
+        if constexpr (Action::SET_OSCILLATOR_PERIOD < Action::NUM_ACTIONS) {
+            const unsigned period = 1 + static_cast<int>(
+                1.5 + std::exp(7.0 * normalized(Action::SET_OSCILLATOR_PERIOD)));
+            assert(period >= 2 && period <= 2048);
+            oscPeriod = period;
+        }
+
+        if constexpr (Action::SET_LONGPROBE_DIST < Action::NUM_ACTIONS) {
+            constexpr unsigned maxLongProbeDistance = 32;
+            const float distance = 1 + normalized(Action::SET_LONGPROBE_DIST) * maxLongProbeDistance;
+            longProbeDist = static_cast<unsigned>(distance);
+        }
+    }
+
     // Returned sensor values range SENSOR_MIN..SENSOR_MAX
     float Individual::getSensor(Sensor sensorNum, unsigned simStep,
                                 const IndividualSensorContext &context) const

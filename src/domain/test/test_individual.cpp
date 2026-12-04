@@ -157,4 +157,35 @@ namespace BS {
         CHECK(actions[MOVE_X] == Catch::Approx(std::tanh(0.25f)));
     }
 
+    TEST_CASE("Internal actions update an individual's responsiveness, oscillator, and probe", "[Individual]")
+    {
+        Individual individual{};
+        individual.responsiveness = 0.1f;
+        individual.oscPeriod = 100;
+        individual.longProbeDist = 3;
+        std::array<float, Action::NUM_ACTIONS> actionLevels{};
+
+        SECTION("Neutral action levels produce the default values")
+        {
+            individual.applyInternalActions(actionLevels);
+
+            CHECK(individual.responsiveness == 0.5f);
+            CHECK(individual.oscPeriod == 35);
+            CHECK(individual.longProbeDist == 17);
+        }
+
+        SECTION("Each state variable uses its own action level")
+        {
+            actionLevels[Action::SET_RESPONSIVENESS] = 1.0f;
+            actionLevels[Action::SET_OSCILLATOR_PERIOD] = -1.0f;
+            actionLevels[Action::SET_LONGPROBE_DIST] = 1.0f;
+
+            individual.applyInternalActions(actionLevels);
+
+            CHECK(individual.responsiveness == Catch::Approx(0.880797f));
+            CHECK(individual.oscPeriod == 4);
+            CHECK(individual.longProbeDist == 29);
+        }
+    }
+
 } // namespace BS

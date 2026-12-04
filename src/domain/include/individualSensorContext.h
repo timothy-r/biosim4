@@ -4,7 +4,7 @@
 
 #include "../../common/include/coord.h"
 #include "../../common/include/dir.h"
-#include "../../sensors-actions.h"
+#include "sensor.h"
 
 namespace BS {
 

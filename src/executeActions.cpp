@@ -8,6 +8,7 @@
 #include "simulator.h"
 #include "omp.h"
 #include "common/include/dirFactory.h"
+#include "domain/include/action.h"
 
 namespace BS {
 
@@ -69,7 +70,7 @@ evaluated multithreadedly.
 void executeActions(Individual &indiv, std::array<float, Action::NUM_ACTIONS> &actionLevels)
 {
     // Only a subset of all possible actions might be enabled (i.e., compiled in).
-    // This returns true if the specified action is enabled. See sensors-actions.h
+    // This returns true if the specified action is enabled. See domain/include/action.h
     // for how to enable sensors and actions during compilation.
     auto isEnabled = [](enum Action action){ return (int)action < (int)Action::NUM_ACTIONS; };
 

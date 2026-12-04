@@ -7,7 +7,7 @@
 #include <cstring>
 #include <string>
 #include "simulator.h"
-#include "sensors-actions.h"
+#include "analysis.h"
 #include "genome-neurons.h"
 namespace BS {
 
@@ -127,7 +127,7 @@ std::string actionShortName(Action action)
 
 // List the names of the active sensors and actions to stdout.
 // "Active" means those sensors and actions that are compiled into
-// the code. See sensors-actions.h for how to define the enums.
+// the code. The domain headers sensor.h and action.h define the enums.
 void printSensorsActions()
 {
     unsigned i;

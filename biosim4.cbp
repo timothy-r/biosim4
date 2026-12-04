@@ -73,7 +73,9 @@
 		<Unit filename="src/common/src/dirFactory.cpp" />
 		<Unit filename="src/common/include/random.h" />
 		<Unit filename="src/common/include/dirFactory.h" />
-		<Unit filename="src/sensors-actions.h" />
+		<Unit filename="src/domain/include/sensor.h" />
+		<Unit filename="src/domain/include/action.h" />
+		<Unit filename="src/analysis.h" />
 		<Unit filename="src/domain/src/signals.cpp" />
 		<Unit filename="src/domain/include/signals.h" />
 		<Unit filename="src/simulator.cpp" />

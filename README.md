@@ -133,8 +133,7 @@ See the YouTube video (link above) for a description of the sensory inputs and a
 outputs. Each sensory input and each action output is a neuron in the individual's
 neural net brain.
 
-The header file sensors-actions.h contains enum Sensor which enumerates all the possible sensory
-inputs and enum Action which enumerates all the possible action outputs.
+The domain headers `sensor.h` and `action.h` define the `Sensor` and `Action` enums.
 In enum Sensor, all the sensory inputs before the enumerant NUM_SENSES will
 be compiled into the executable, and all action outputs before NUM_ACTIONS
 will be compiled. By rearranging the enumerants in those enums, you can select

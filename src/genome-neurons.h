@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <vector>
 #include <cmath>
-#include "sensors-actions.h"
 #include "domain/include/genome.h"
 namespace BS {
 

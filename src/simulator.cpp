@@ -15,6 +15,7 @@
 #include <utility>
 #include <algorithm>
 #include <omp.h>
+#include "analysis.h"
 #include "domain/include/individualSensorContext.h"
 #include "simulator.h"     // the simulator data structures
 #include "genome-neurons.h"

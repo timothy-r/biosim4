@@ -5,10 +5,15 @@
 #include <functional>
 #include <vector>
 #include "./gene.h"
-#include "../../sensors-actions.h"
+#include "action.h"
+#include "sensor.h"
 
 namespace BS
 {
+    constexpr float NEURON_MIN = -1.0;
+    constexpr float NEURON_MAX = 1.0;
+    constexpr float NEURON_RANGE = NEURON_MAX - NEURON_MIN;
+
     // An individual's "brain" is a neural net specified by a set
     // of Genes where each Gene specifies one connection in the neural net (see
     // Genome comments above). Each neuron has a single output which is

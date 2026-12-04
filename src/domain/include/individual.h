@@ -12,7 +12,6 @@
 #include "./genome.h"
 #include "./connectionList.h"
 
-#include "../../sensors-actions.h"
 #include "./neuralNet.h"
 
 namespace BS {

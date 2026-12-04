@@ -1,28 +1,37 @@
-name: docker
+name: Build and smoke test
 
 on:
   push:
-    branches: '*'
   pull_request:
-    branches: '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: compile with docker
-    runs-on: ubuntu-latest
+    name: Linux build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: checkout
-        uses: actions/checkout@v2
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
-      - name: build
+      - name: Install build dependencies
         run: |
-          docker build -t biosim4 .
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends cimg-dev libopencv-dev
 
-      - name: compile
-        run: |
-          docker run --rm \
-            -v `pwd`:/app \
-            --user `id -u`:`id -g` \
-            --name biosim biosim4 make
+      - name: Configure
+        run: cmake -S . -B build
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Run C++ unit tests
+        run: build/test/bio_tests
+
+      - name: Run simulator smoke tests
+        run: bash tests/smoke.sh build/src/biosim4

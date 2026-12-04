@@ -1,5 +1,6 @@
 #include "../include/challenge.h"
 #include "../include/individual.h"
+#include "../include/people.h"
 #include "../../common/include/grid.h"
 
 #include <array>
@@ -209,6 +210,69 @@ TEST_CASE_METHOD(ChallengeFixture, "Migration survival scales distance from birt
 
     individual.loc = {4, 5};
     CHECK(evaluate(Challenge::MigrateDistance) == std::make_pair(true, 0.25f));
+}
+
+TEST_CASE("Location sequence records one barrier visit per step in order",
+          "[Domain][Challenge][Survival]")
+{
+    Grid grid;
+    grid.init(40, 12);
+    REQUIRE(grid.addBarrierCenter({5, 5}));
+    REQUIRE(grid.addBarrierCenter({10, 5}));
+    REQUIRE(grid.addBarrierCenter({30, 5}));
+
+    People people{grid};
+    people.init(2);
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.challengeBits = 0;
+    people[2].loc = {39, 11};
+    people[2].challengeBits = 0;
+
+    const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
+    individual.loc = {30, 5};
+    challenge.recordStep(people, grid);
+    CHECK(individual.challengeBits == 0);
+    CHECK_FALSE(challenge.evaluate(individual, grid).first);
+
+    individual.loc = {5, 5}; // Within range of the first two centers.
+    challenge.recordStep(people, grid);
+    CHECK(individual.challengeBits == 0b001);
+
+    challenge.recordStep(people, grid);
+    CHECK(individual.challengeBits == 0b011);
+
+    individual.loc = {30, 5};
+    challenge.recordStep(people, grid);
+    CHECK(individual.challengeBits == 0b111);
+    CHECK(people[2].challengeBits == 0);
+    const auto [passed, score] = challenge.evaluate(individual, grid);
+    CHECK(passed);
+    CHECK(score == Catch::Approx(3.0 / std::numeric_limits<unsigned>::digits));
+}
+
+TEST_CASE("Location sequence tracks only the visits that fit the individual's bit field",
+          "[Domain][Challenge][Survival]")
+{
+    Grid grid;
+    grid.init(12, 8);
+    for (int index = 0; index <= std::numeric_limits<unsigned>::digits; ++index) {
+        REQUIRE(grid.addBarrierCenter({5, 5}));
+    }
+
+    People people{grid};
+    people.init(1);
+    auto &individual = people[1];
+    individual.loc = {5, 5};
+    individual.alive = true;
+    individual.challengeBits = 0;
+
+    const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
+    for (int step = 0; step <= std::numeric_limits<unsigned>::digits; ++step) {
+        challenge.recordStep(people, grid);
+    }
+    CHECK(individual.challengeBits == std::numeric_limits<unsigned>::max());
+    CHECK(challenge.evaluate(individual, grid) == std::make_pair(true, 1.0f));
 }
 
 } // namespace BS

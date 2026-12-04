@@ -127,35 +127,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
         }
     }
 
-    // If the individual is touching any wall, we set its challengeFlag to true.
-    // At the end of the generation, all those with the flag true will reproduce.
-    if (params.challenge == Challenge::TouchAnyWall) {
-        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
-            Individual &indiv = people[index];
-            if (grid.isBorder(indiv.loc)) {
-                indiv.challengeBits = true;
-            }
-        }
-    }
-
-    // If this challenge is enabled, the individual gets a bit set in their challengeBits
-    // member if they are within a specified radius of a barrier center. They have to
-    // visit the barriers in sequential order.
-    if (params.challenge == Challenge::LocationSequence) {
-        float radius = 9.0;
-        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
-            Individual &indiv = people[index];
-            for (unsigned n = 0; n < grid.getBarrierCenters().size(); ++n) {
-                unsigned bit = 1 << n;
-                if ((indiv.challengeBits & bit) == 0) {
-                    if ((indiv.loc - grid.getBarrierCenters()[n]).length() <= radius) {
-                        indiv.challengeBits |= bit;
-                    }
-                    break;
-                }
-            }
-        }
-    }
+    Challenge::fromId(params.challenge).value().recordStep(people, grid);
 
     people.drainDeathQueue();
     people.drainMoveQueue();

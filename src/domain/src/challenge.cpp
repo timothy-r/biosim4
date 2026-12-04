@@ -1,9 +1,11 @@
 #include "../include/challenge.h"
 #include "../include/individual.h"
+#include "../include/people.h"
 #include "../../common/include/grid.h"
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 
 namespace BS {
 
@@ -23,6 +25,46 @@ std::optional<Challenge> Challenge::fromId(unsigned id)
 Challenge::Id Challenge::id() const
 {
     return challengeId;
+}
+
+void Challenge::recordStep(People &people, const Grid &grid) const
+{
+    const auto population = people.populationSize();
+    switch (challengeId) {
+    case TouchAnyWall:
+        for (unsigned index = 1; index <= population; ++index) {
+            auto &individual = people[index];
+            if (grid.isBorder(individual.loc)) {
+                individual.challengeBits = 1;
+            }
+        }
+        break;
+
+    case LocationSequence: {
+        constexpr float radius = 9.0f;
+        const auto &centers = grid.getBarrierCenters();
+        const auto trackableCenters = std::min<std::size_t>(centers.size(), std::numeric_limits<unsigned>::digits);
+        for (unsigned index = 1; index <= population; ++index) {
+            auto &individual = people[index];
+            for (std::size_t center = 0; center < trackableCenters; ++center) {
+                const unsigned bit = 1U << center;
+                if ((individual.challengeBits & bit) != 0) {
+                    continue;
+                }
+
+                // Only the next unvisited center can count on this step.
+                if ((individual.loc - centers[center]).length() <= radius) {
+                    individual.challengeBits |= bit;
+                }
+                break;
+            }
+        }
+        break;
+    }
+
+    default:
+        break;
+    }
 }
 
 std::pair<bool, float> Challenge::evaluate(const Individual &indiv, const Grid &grid) const

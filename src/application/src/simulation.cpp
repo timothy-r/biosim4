@@ -40,7 +40,7 @@ void Simulation::initializeWorld()
     grid.init(params.sizeX, params.sizeY);
     signals.init(params.signalLayers);
     people.init(params.population);
-    output.startWorld(grid, people, params);
+    output.startWorld(grid, people);
 }
 
 
@@ -163,7 +163,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
     signals.fade(0); // takes layerNum  todo!!!
 
     if (shouldSaveVideo(generation)) {
-        output.saveVideoFrame(simStep, generation);
+        output.saveVideoFrame(simStep, generation, params.displayScale, params.agentSize);
     }
 }
 
@@ -185,7 +185,7 @@ bool Simulation::shouldSaveVideo(unsigned generation) const
 void Simulation::endOfGeneration(unsigned generation)
 {
     if (shouldSaveVideo(generation)) {
-        output.saveGenerationVideo(generation);
+        output.saveGenerationVideo(generation, params.imageDir);
     }
 
     if (params.updateGraphLog && (generation == 1 || ((generation % params.updateGraphLogStride) == 0))) {

@@ -38,8 +38,6 @@
 * image file
 * real-time
 
-* code / classes
-    * imageWriter.cpp - decouple from the biosim application
 # Gene
 * add more methods at least
 

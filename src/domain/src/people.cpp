@@ -25,6 +25,12 @@ void People::init(unsigned population)
 }
 
 
+unsigned People::populationSize() const
+{
+    return individuals.empty() ? 0 : static_cast<unsigned>(individuals.size() - 1);
+}
+
+
 // Safe to call during multithread mode.
 // Individual will remain alive and in-world until end of sim step when
 // drainDeathQueue() is called. It's ok if the same agent gets
@@ -106,17 +112,16 @@ unsigned People::deathQueueSize() const
 
 float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const
 {
-    // At least two individuals plus the reserved slot are needed to sample a pair.
-    if (individuals.size() <= 2) {
+    const auto population = populationSize();
+    if (population < 2) {
         return 0.0f;
     }
 
-    const auto populationSize = static_cast<unsigned>(individuals.size() - 1);
-    const unsigned sampleCount = std::min(1000U, populationSize);
+    const unsigned sampleCount = std::min(1000U, population);
     float similaritySum = 0.0f;
 
     for (unsigned sample = 0; sample < sampleCount; ++sample) {
-        const unsigned first = generator(1, populationSize - 1);
+        const unsigned first = generator(1, population - 1);
         similaritySum += individuals[first].genome->similarity(individuals[first + 1].genome, method);
     }
 

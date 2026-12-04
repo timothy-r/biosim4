@@ -306,23 +306,22 @@ public:
 
     void printSensorsActions() override { ++sensorActionReports; }
 
-    void startWorld(const Grid &grid, const People &, const Params &params) override
+    void startWorld(const Grid &grid, const People &people) override
     {
         ++worldStarts;
         worldWidth = grid.sizeX();
         worldHeight = grid.sizeY();
-        initialPopulation = params.population;
-        graphCommand = params.graphLogUpdateCommand;
+        initialPopulation = people.populationSize();
     }
 
     void reportInvalidSensorReading(Sensor, float) override {}
 
-    void saveVideoFrame(unsigned step, unsigned generation) override
+    void saveVideoFrame(unsigned step, unsigned generation, unsigned, unsigned) override
     {
         frames.emplace_back(step, generation);
     }
 
-    void saveGenerationVideo(unsigned generation) override { videos.push_back(generation); }
+    void saveGenerationVideo(unsigned generation, const std::string &) override { videos.push_back(generation); }
 
     void updateGraphLog(const std::string &command) override
     {
@@ -355,7 +354,6 @@ public:
     unsigned initialPopulation = 0;
     std::vector<StepAndGeneration> frames;
     std::vector<unsigned> videos;
-    std::string graphCommand;
     std::vector<GraphUpdate> graphUpdates;
     std::vector<Epoch> epochs;
     std::vector<PopulationAndSampleCount> samples;
@@ -426,9 +424,12 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations th
         const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{{0, 0}, {1, 0}, {0, 2}, {1, 2}};
         CHECK(output.frames == expectedFrames);
         CHECK(output.videos == std::vector<unsigned>{0, 2});
-        CHECK_FALSE(output.graphCommand.empty());
+        ParamManager defaults;
+        defaults.setDefaults();
+        const auto &command = defaults.getParamRef().graphLogUpdateCommand;
+        CHECK_FALSE(command.empty());
         const std::vector<RecordingOutput::GraphUpdate> expectedGraphUpdates{
-            {0, output.graphCommand}, {1, output.graphCommand}, {3, output.graphCommand},
+            {0, command}, {1, command}, {3, command},
         };
         CHECK(output.graphUpdates == expectedGraphUpdates);
     } else {

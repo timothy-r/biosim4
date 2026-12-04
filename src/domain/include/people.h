@@ -31,6 +31,7 @@ class People {
 public:
     explicit People(Grid &grid);
     void init(unsigned population);
+    unsigned populationSize() const;
     void queueForDeath(const Individual &);
     void drainDeathQueue();
     bool canMoveTo(Coord destination) const;

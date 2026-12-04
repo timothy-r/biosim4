@@ -1,6 +1,7 @@
 #include "analysis.h"
 #include "imageWriter.h"
 #include "paramManager.h"
+#include "simulation.h"
 #include "simulationPresentation.h"
 #include "support/temporaryDirectory.h"
 
@@ -19,6 +20,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -167,13 +169,13 @@ TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean g
 TEST_CASE_METHOD(PresentationFixture, "ImageWriter skips empty generations and discards reset frames",
                  "[Presentation][ImageWriter]")
 {
-    ImageWriter writer(grid, people, params);
-    writer.saveGenerationVideo(3);
+    ImageWriter writer(grid, people);
+    writer.saveGenerationVideo(3, params.imageDir);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000003.avi"));
 
-    REQUIRE(writer.saveVideoFrameSync(0, 4));
+    REQUIRE(writer.saveVideoFrameSync(params.displayScale, params.agentSize));
     writer.startNewGeneration();
-    writer.saveGenerationVideo(4);
+    writer.saveGenerationVideo(4, params.imageDir);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000004.avi"));
 }
 
@@ -183,10 +185,10 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
     // Configuration can differ from the size of the grid being rendered.
     params.sizeX = 4;
     params.sizeY = 4;
-    presentation.startWorld(grid, people, params);
-    presentation.saveVideoFrame(0, 7);
-    presentation.saveVideoFrame(1, 7);
-    presentation.saveGenerationVideo(7);
+    presentation.startWorld(grid, people);
+    presentation.saveVideoFrame(0, 7, params.displayScale, params.agentSize);
+    presentation.saveVideoFrame(1, 7, params.displayScale, params.agentSize);
+    presentation.saveGenerationVideo(7, params.imageDir);
 
     const auto video = directory.path() / "gen-000007.avi";
     REQUIRE(std::filesystem::is_regular_file(video));
@@ -203,8 +205,69 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
     CHECK_FALSE(capture.read(frame));
     capture.release();
 
-    presentation.saveGenerationVideo(8);
+    presentation.saveGenerationVideo(8, params.imageDir);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000008.avi"));
+}
+
+TEST_CASE("Video output uses the display scale and directory of each generation",
+          "[Presentation][SimulationPresentation][Video][Reload]")
+{
+    Test::TemporaryDirectory directory{"biosim4-video-reload-"};
+    const auto initialImages = directory.path() / "initial";
+    const auto reloadedImages = directory.path() / "reloaded";
+    std::filesystem::create_directory(initialImages);
+    std::filesystem::create_directory(reloadedImages);
+
+    auto config = (directory.path() / "simulation.ini").string();
+    {
+        std::ofstream settings(config);
+        settings << R"ini(
+            sizeX = 16
+            sizeY = 12
+            population = 24
+            stepsPerGeneration = 2
+            maxGenerations = 3
+            numThreads = 1
+            deterministic = true
+            RNGSeed = 12345
+            challenge = 7
+            updateGraphLog = false
+            saveVideo = true
+            videoStride = 1
+            displayScale = 4
+            displayScale@1 = 6
+        )ini"
+                 << "logDir = " << directory.path().string() << '\n'
+                 << "imageDir = " << initialImages.string() << '\n'
+                 << "imageDir@1 = " << reloadedImages.string() << '\n';
+        REQUIRE(settings.good());
+    }
+
+    SimulationPresentation presentation;
+    Simulation simulation(presentation);
+    char program[] = "biosim4";
+    char *argv[] = {program, config.data()};
+    simulation.run(2, argv);
+
+    CHECK_FALSE(std::filesystem::exists(reloadedImages / "gen-000000.avi"));
+    CHECK_FALSE(std::filesystem::exists(initialImages / "gen-000001.avi"));
+    for (const auto &[file, scale] : {
+             std::pair{initialImages / "gen-000000.avi", 4},
+             std::pair{reloadedImages / "gen-000001.avi", 6},
+             std::pair{reloadedImages / "gen-000002.avi", 6},
+         }) {
+        CAPTURE(file);
+        REQUIRE(std::filesystem::is_regular_file(file));
+        cv::VideoCapture capture(file.string());
+        cv::Mat frame;
+        for (int step = 0; step < 2; ++step) {
+            CAPTURE(step);
+            REQUIRE(capture.read(frame));
+            CHECK(frame.cols == 16 * scale);
+            CHECK(frame.rows == 12 * scale);
+        }
+        CHECK_FALSE(capture.read(frame));
+    }
 }
 
 TEST_CASE("Every active sensor and action has a distinct display name", "[Presentation][Analysis]")
@@ -290,11 +353,11 @@ TEST_CASE_METHOD(PresentationFixture, "Signal summaries report spread and mean i
 TEST_CASE_METHOD(PresentationFixture, "Starting a new presentation world discards the previous pending video",
                  "[Presentation][SimulationPresentation][ImageWriter]")
 {
-    presentation.startWorld(grid, people, params);
-    presentation.saveVideoFrame(0, 5);
+    presentation.startWorld(grid, people);
+    presentation.saveVideoFrame(0, 5, params.displayScale, params.agentSize);
 
-    presentation.startWorld(grid, people, params);
-    presentation.saveGenerationVideo(5);
+    presentation.startWorld(grid, people);
+    presentation.saveGenerationVideo(5, params.imageDir);
 
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000005.avi"));
 }
@@ -302,11 +365,11 @@ TEST_CASE_METHOD(PresentationFixture, "Starting a new presentation world discard
 TEST_CASE_METHOD(PresentationFixture, "ImageWriter counts asynchronous requests rejected before the worker starts",
                  "[Presentation][ImageWriter]")
 {
-    ImageWriter writer(grid, people, params);
+    ImageWriter writer(grid, people);
 
     CHECK(writer.droppedFrameCount.load() == 0);
-    CHECK_FALSE(writer.saveVideoFrame(0, 0));
-    CHECK_FALSE(writer.saveVideoFrame(1, 0));
+    CHECK_FALSE(writer.saveVideoFrame(params.displayScale, params.agentSize));
+    CHECK_FALSE(writer.saveVideoFrame(params.displayScale, params.agentSize));
     CHECK(writer.droppedFrameCount.load() == 2);
 }
 

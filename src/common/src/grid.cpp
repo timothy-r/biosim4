@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include <cassert>
+#include <cmath>
 #include "../include/grid.h"
 #include "../include/dir.h"
 
@@ -44,6 +45,23 @@ namespace BS {
             return data[0].size();
         } 
         return 0;
+    }
+
+    void Grid::visitNeighborhood(Coord center, float radius, const std::function<void(Coord)> &visit) const
+    {
+        const int width = sizeX();
+        const int height = sizeY();
+        for (int dx = -std::min<int>(radius, center.x); dx <= std::min<int>(radius, width - center.x - 1); ++dx) {
+            const auto x = static_cast<int16_t>(center.x + dx);
+            const int extentY = static_cast<int>(std::sqrt(radius * radius - dx * dx));
+            for (int dy = -std::min<int>(extentY, center.y); dy <= std::min<int>(extentY, height - center.y - 1); ++dy) {
+                const auto y = static_cast<int16_t>(center.y + dy);
+                const Coord loc{x, y};
+                if (isInBounds(loc)) {
+                    visit(loc);
+                }
+            }
+        }
     }
 
     bool Grid::isInBounds(int16_t x, uint16_t y) const

@@ -5,7 +5,6 @@
 #include <memory>
 #include <algorithm>
 #include <cstdint>
-#include <functional>
 #include <array>
 
 #include "../../common/include/coord.h"
@@ -22,23 +21,7 @@ namespace BS {
 
 constexpr float initialNeuronOutput() { return 0.5; }
 
-class Grid;
-
-struct IndividualSensorContext {
-    Grid &grid;
-    unsigned sizeX;
-    unsigned sizeY;
-    unsigned stepsPerGeneration;
-    float populationSensorRadius;
-    float signalSensorRadius;
-    unsigned shortProbeBarrierDistance;
-    unsigned maxSignalMagnitude;
-    void (*visitNeighborhood)(Coord, float, std::function<void(Coord)>);
-    unsigned (*signalMagnitude)(unsigned layer, Coord);
-    float (*genomeSimilarityAt)(const std::shared_ptr<Genome> &, Coord);
-    unsigned (*randomValue)();
-    void (*reportInvalidReading)(Sensor, float);
-};
+struct IndividualSensorContext;
 
 class Individual {
 

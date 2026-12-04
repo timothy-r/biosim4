@@ -45,10 +45,6 @@ extern Signals signals;  // pheromone layers
 extern Peeps peeps;   // container of all the individuals
 extern void simulator(int argc, char **argv);
 
-// Feeds in-bounds Coords to a function: given a center location and a radius, this
-// function will call f(Coord) once for each location inside the specified area.
-extern void visitNeighborhood(Coord loc, float radius, std::function<void(Coord)> f);
-
 } // end namespace BS
 
 #endif // SIMULATOR_H_INCLUDED

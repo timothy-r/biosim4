@@ -1,4 +1,5 @@
 #include "../include/individual.h"
+#include "../include/individualSensorContext.h"
 
 #include "../../common/include/grid.h"
 
@@ -41,8 +42,7 @@ namespace BS {
 
         Grid grid;
         const IndividualSensorContext context{
-            grid, 64, 64, 100, 2.5f, 2.0f, 4, UINT8_MAX,
-            [](Coord, float, std::function<void(Coord)>) { FAIL("Unexpected neighborhood lookup"); },
+            grid, 100, 2.5f, 2.0f, 4, UINT8_MAX,
             [](unsigned, Coord) -> unsigned { FAIL("Unexpected signal lookup"); return 0; },
             [](const std::shared_ptr<Genome> &, Coord) { FAIL("Unexpected genome lookup"); return 0.0f; },
             []() -> unsigned { return 0; },
@@ -52,6 +52,39 @@ namespace BS {
 
         CHECK(actions[MOVE_X] == 0.25f);
         CHECK(actions[MOVE_Y] == 0.0f);
+    }
+
+    TEST_CASE("Individual sensors use the rectangular grid bounds", "[Individual]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_X, 8192});
+        genome->add(Gene{SENSOR, LOC_Y, ACTION, MOVE_Y, 8192});
+        genome->add(Gene{SENSOR, BOUNDARY_DIST, ACTION, MOVE_FORWARD, 8192});
+        genome->add(Gene{SENSOR, POPULATION, ACTION, MOVE_RL, 8192});
+
+        Grid grid;
+        grid.init(0, 9, 5);
+        grid.set(Coord{2, 3}, 1);
+        Individual individual;
+        individual.initialize(1, Coord{2, 3}, genome, Dir{}, 4, 1);
+        const IndividualSensorContext context{
+            grid, 100, 1.5f, 2.0f, 4, UINT8_MAX,
+            nullptr, nullptr, nullptr,
+            [](Sensor, float) { FAIL("Invalid sensor reading"); },
+        };
+        auto actions = individual.feedForward(0, context);
+
+        CHECK(actions[MOVE_X] == 0.25f);
+        CHECK(actions[MOVE_Y] == 0.75f);
+        CHECK(actions[MOVE_FORWARD] == 1.0f / 3.0f);
+        CHECK(actions[MOVE_RL] == 1.0f / 9.0f);
+
+        individual.loc = Coord{2, 4};
+        actions = individual.feedForward(0, context);
+
+        CHECK(actions[MOVE_Y] == 1.0f);
+        CHECK(actions[MOVE_FORWARD] == 0.0f);
+        CHECK(actions[MOVE_RL] == 1.0f / 6.0f);
     }
 
 } // namespace BS

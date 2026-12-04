@@ -64,7 +64,7 @@ std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned
                 if (grid.isOccupiedAt(loc2)) ++count;
             };
 
-            visitNeighborhood(indiv.loc, radius, f);
+            grid.visitNeighborhood(indiv.loc, radius, f);
             if (count >= minNeighbors && count <= maxNeighbors) {
                 return { true, 1.0 };
             } else {
@@ -118,7 +118,7 @@ std::pair<bool, float> passedSurvivalCriterion(const Individual &indiv, unsigned
                     if (grid.isOccupiedAt(loc2)) ++count;
                 };
 
-                visitNeighborhood(indiv.loc, innerRadius, f);
+                grid.visitNeighborhood(indiv.loc, innerRadius, f);
                 if (count >= minNeighbors && count <= maxNeighbors) {
                     return { true, 1.0 };
                 }

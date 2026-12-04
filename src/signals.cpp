@@ -25,7 +25,7 @@ void Signals::increment(uint16_t layerNum, Coord loc)
 
 #pragma omp critical
     {
-        visitNeighborhood(loc, radius, [layerNum](Coord loc) {
+        grid.visitNeighborhood(loc, radius, [layerNum](Coord loc) {
             if (signals[layerNum][loc.x][loc.y] < SIGNAL_MAX) {
                 signals[layerNum][loc.x][loc.y] =
                         std::min<unsigned>(SIGNAL_MAX,

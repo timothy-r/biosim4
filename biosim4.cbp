@@ -60,8 +60,10 @@
 		<Unit filename="src/imageWriter.cpp" />
 		<Unit filename="src/imageWriter.h" />
 		<Unit filename="src/domain/src/individual.cpp" />
+		<Unit filename="src/domain/src/individualSensorContext.cpp" />
 		<Unit filename="src/domain/src/neuralNet.cpp" />
 		<Unit filename="src/domain/include/individual.h" />
+		<Unit filename="src/domain/include/individualSensorContext.h" />
 		<Unit filename="src/main.cpp" />
 		<Unit filename="src/params.cpp" />
 		<Unit filename="src/params.h" />

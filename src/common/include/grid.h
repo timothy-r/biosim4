@@ -39,6 +39,9 @@ namespace BS {
 
             bool isInBounds(int16_t x, uint16_t y) const;
             bool isInBounds(Coord loc) const;
+
+            // Visits in-bounds cells within radius, including the center when in bounds.
+            void visitNeighborhood(Coord center, float radius, const std::function<void(Coord)> &visit) const;
             bool isEmptyAt(Coord loc) const;
             bool isBarrierAt(Coord loc) const;
 

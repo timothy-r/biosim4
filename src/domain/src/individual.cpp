@@ -3,113 +3,10 @@
 #include <cmath>
 
 #include "../include/individual.h"
+#include "../include/individualSensorContext.h"
 #include "../../common/include/grid.h"
 
 namespace BS {
-
-namespace {
-
-float getPopulationDensityAlongAxis(Coord loc, Dir dir, const IndividualSensorContext &context)
-{
-    // Converts the population along the specified axis to the sensor range. The
-    // locations of neighbors are scaled by the inverse of their distance times
-    // the positive absolute cosine of the difference of their angle and the
-    // specified axis. The maximum positive or negative magnitude of the sum is
-    // about 2*radius. We don't adjust for being close to a border, so populations
-    // along borders and in corners are commonly sparser than away from borders.
-    // An empty neighborhood results in a sensor value exactly midrange; below
-    // midrange if the population density is greatest in the reverse direction,
-    // above midrange if density is greatest in forward direction.
-
-    assert(dir != Compass::CENTER);  // require a defined axis
-
-    double sum = 0.0;
-    Coord dirVec = dir.asNormalizedCoord();
-    double len = std::sqrt(dirVec.x * dirVec.x + dirVec.y * dirVec.y);
-    double dirVecX = dirVec.x / len;
-    double dirVecY = dirVec.y / len; // Unit vector components along dir
-
-    auto f = [&](Coord tloc) {
-        if (tloc != loc && context.grid.isOccupiedAt(tloc)) {
-            Coord offset = tloc - loc;
-            double proj = dirVecX * offset.x + dirVecY * offset.y; // Magnitude of projection along dir
-            double contrib = proj / (offset.x * offset.x + offset.y * offset.y);
-            sum += contrib;
-        }
-    };
-
-    context.visitNeighborhood(loc, context.populationSensorRadius, f);
-
-    double maxSumMag = 6.0 * context.populationSensorRadius;
-    assert(sum >= -maxSumMag && sum <= maxSumMag);
-
-    double sensorVal;
-    sensorVal = sum / maxSumMag; // convert to -1.0..1.0
-    sensorVal = (sensorVal + 1.0) / 2.0; // convert to 0.0..1.0
-
-    return sensorVal;
-}
-
-float getSignalDensity(unsigned layerNum, Coord loc, const IndividualSensorContext &context)
-{
-    // returns magnitude of the specified signal layer in a neighborhood, with
-    // 0.0..maxSignalSum converted to the sensor range.
-
-    unsigned countLocs = 0;
-    unsigned long sum = 0;
-    Coord center = loc;
-
-    auto f = [&](Coord tloc) {
-        ++countLocs;
-        sum += context.signalMagnitude(layerNum, tloc);
-    };
-
-    context.visitNeighborhood(center, context.signalSensorRadius, f);
-    double maxSum = (float)countLocs * context.maxSignalMagnitude;
-    double sensorVal = sum / maxSum; // convert to 0.0..1.0
-
-    return sensorVal;
-}
-
-float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const IndividualSensorContext &context)
-{
-    // Converts the signal density along the specified axis to sensor range. The
-    // values of cell signal levels are scaled by the inverse of their distance times
-    // the positive absolute cosine of the difference of their angle and the
-    // specified axis. The maximum positive or negative magnitude of the sum is
-    // about 2*radius*context.maxSignalMagnitude (?). We don't adjust for being close to a border,
-    // so signal densities along borders and in corners are commonly sparser than
-    // away from borders.
-
-    assert(dir != Compass::CENTER); // require a defined axis
-
-    double sum = 0.0;
-    Coord dirVec = dir.asNormalizedCoord();
-    double len = std::sqrt(dirVec.x * dirVec.x + dirVec.y * dirVec.y);
-    double dirVecX = dirVec.x / len;
-    double dirVecY = dirVec.y / len; // Unit vector components along dir
-
-    auto f = [&](Coord tloc) {
-        if (tloc != loc) {
-            Coord offset = tloc - loc;
-            double proj = (dirVecX * offset.x + dirVecY * offset.y); // Magnitude of projection along dir
-            double contrib = (proj * context.signalMagnitude(layerNum, tloc)) /
-                    (offset.x * offset.x + offset.y * offset.y);
-            sum += contrib;
-        }
-    };
-
-    context.visitNeighborhood(loc, context.signalSensorRadius, f);
-
-    double maxSumMag = 6.0 * context.signalSensorRadius * context.maxSignalMagnitude;
-    assert(sum >= -maxSumMag && sum <= maxSumMag);
-    double sensorVal = sum / maxSumMag; // convert to -1.0..1.0
-    sensorVal = (sensorVal + 1.0) / 2.0; // convert to 0.0..1.0
-
-    return sensorVal;
-}
-
-} // namespace
 
     // This is called when any individual is spawned.
     // The responsiveness parameter will be initialized here to maximum value
@@ -245,10 +142,10 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const Ind
             // Finds closest boundary, compares that to the max possible dist
             // to a boundary from the center, and converts that linearly to the
             // sensor range 0.0..1.0
-            int distX = std::min<int>(loc.x, (context.sizeX - loc.x) - 1);
-            int distY = std::min<int>(loc.y, (context.sizeY - loc.y) - 1);
+            int distX = std::min<int>(loc.x, (context.grid.sizeX() - loc.x) - 1);
+            int distY = std::min<int>(loc.y, (context.grid.sizeY() - loc.y) - 1);
             int closest = std::min<int>(distX, distY);
-            int maxPossible = std::max<int>(context.sizeX / 2 - 1, context.sizeY / 2 - 1);
+            int maxPossible = std::max<int>(context.grid.sizeX() / 2 - 1, context.grid.sizeY() / 2 - 1);
             sensorVal = (float)closest / maxPossible;
             break;
         }
@@ -256,16 +153,16 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const Ind
         {
             // Measures the distance to nearest boundary in the east-west axis,
             // max distance is half the grid width; scaled to sensor range 0.0..1.0.
-            int minDistX = std::min<int>(loc.x, (context.sizeX - loc.x) - 1);
-            sensorVal = minDistX / (context.sizeX / 2.0);
+            int minDistX = std::min<int>(loc.x, (context.grid.sizeX() - loc.x) - 1);
+            sensorVal = minDistX / (context.grid.sizeX() / 2.0);
             break;
         }
         case Sensor::BOUNDARY_DIST_Y:
         {
             // Measures the distance to nearest boundary in the south-north axis,
             // max distance is half the grid height; scaled to sensor range 0.0..1.0.
-            int minDistY = std::min<int>(loc.y, (context.sizeY - loc.y) - 1);
-            sensorVal = minDistY / (context.sizeY / 2.0);
+            int minDistY = std::min<int>(loc.y, (context.grid.sizeY() - loc.y) - 1);
+            sensorVal = minDistY / (context.grid.sizeY() / 2.0);
             break;
         }
         case Sensor::LAST_MOVE_DIR_X:
@@ -285,12 +182,12 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const Ind
             break;
         }
         case Sensor::LOC_X:
-            // Maps current X location 0..context.sizeX-1 to sensor range 0.0..1.0
-            sensorVal = (float)loc.x / (context.sizeX - 1);
+            // Maps current X location 0..context.grid.sizeX()-1 to sensor range 0.0..1.0
+            sensorVal = (float)loc.x / (context.grid.sizeX() - 1);
             break;
         case Sensor::LOC_Y:
-            // Maps current Y location 0..context.sizeY-1 to sensor range 0.0..1.0
-            sensorVal = (float)loc.y / (context.sizeY - 1);
+            // Maps current Y location 0..context.grid.sizeY()-1 to sensor range 0.0..1.0
+            sensorVal = (float)loc.y / (context.grid.sizeY() - 1);
             break;
         case Sensor::OSC1:
         {
@@ -337,18 +234,18 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const Ind
                 }
             };
 
-            context.visitNeighborhood(center, context.populationSensorRadius, f);
+            context.grid.visitNeighborhood(center, context.populationSensorRadius, f);
             sensorVal = (float)countOccupied / countLocs;
             break;
         }
         case Sensor::POPULATION_FWD:
             // Sense population density along axis of last movement direction, mapped
             // to sensor range 0.0..1.0
-            sensorVal = getPopulationDensityAlongAxis(loc, lastMoveDir, context);
+            sensorVal = context.getPopulationDensityAlongAxis(loc, lastMoveDir);
             break;
         case Sensor::POPULATION_LR:
             // Sense population density along an axis 90 degrees from last movement direction
-            sensorVal = getPopulationDensityAlongAxis(loc, lastMoveDir.rotate90DegCW(), context);
+            sensorVal = context.getPopulationDensityAlongAxis(loc, lastMoveDir.rotate90DegCW());
             break;
         case Sensor::BARRIER_FWD:
             // Sense the nearest barrier along axis of last movement direction, mapped
@@ -367,15 +264,15 @@ float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir, const Ind
         case Sensor::SIGNAL0:
             // Returns magnitude of signal0 in the local neighborhood, with
             // 0.0..maxSignalSum converted to sensorRange 0.0..1.0
-            sensorVal = getSignalDensity(0, loc, context);
+            sensorVal = context.getSignalDensity(0, loc);
             break;
         case Sensor::SIGNAL0_FWD:
             // Sense signal0 density along axis of last movement direction
-            sensorVal = getSignalDensityAlongAxis(0, loc, lastMoveDir, context);
+            sensorVal = context.getSignalDensityAlongAxis(0, loc, lastMoveDir);
             break;
         case Sensor::SIGNAL0_LR:
             // Sense signal0 density along an axis perpendicular to last movement direction
-            sensorVal = getSignalDensityAlongAxis(0, loc, lastMoveDir.rotate90DegCW(), context);
+            sensorVal = context.getSignalDensityAlongAxis(0, loc, lastMoveDir.rotate90DegCW());
             break;
         case Sensor::GENETIC_SIM_FWD:
         {

@@ -38,6 +38,7 @@ set(
     ../src/domain/test/test_individual.cpp
     ../src/domain/test/test_individualSensorContext.cpp
     ../src/domain/test/test_individualBuilder.cpp
+    ../src/domain/test/test_parentSelector.cpp
     ../src/domain/test/test_people.cpp
     ../src/domain/test/test_signals.cpp
 

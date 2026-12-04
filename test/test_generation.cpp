@@ -53,7 +53,7 @@ class GenerationFixture {
     Test::TemporaryDirectory directory{"biosim4-generation-"};
 
 public:
-    void resetWorld(unsigned challenge = Challenge::RightHalf)
+    void resetWorld(unsigned challenge = Challenge::RightHalf, bool chooseParentsByFitness = false)
     {
         const auto config = directory.path() / "generation.ini";
         std::ofstream settings(config);
@@ -74,7 +74,7 @@ public:
                  << "longProbeDistance = 7\n"
                  << "pointMutationRate = 0\n"
                  << "sexualReproduction = false\n"
-                 << "chooseParentsByFitness = false\n"
+                 << "chooseParentsByFitness = " << (chooseParentsByFitness ? "true" : "false") << '\n'
                  << "logDir = " << directory.path().string() << '\n';
         settings.close();
         REQUIRE(settings.good());
@@ -227,6 +227,86 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
         CHECK(individual.index == index);
         REQUIRE(grid.isInBounds(individual.loc));
         CHECK(grid.at(individual.loc) == index);
+    }
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Fitness-ranked reproduction puts the highest-scoring genome first",
+                 "[Generation][ParentSelection]")
+{
+    resetWorld(Challenge::CenterWeighted, true);
+    auto lowFitness = std::make_shared<Genome>();
+    lowFitness->add(Gene{SENSOR, LOC_X, ACTION, MOVE_X, 8192});
+    auto highFitness = std::make_shared<Genome>();
+    highFitness->add(Gene{SENSOR, LOC_Y, ACTION, MOVE_Y, 8192});
+
+    people[1].initialize(1, {8, 4}, lowFitness, Dir{Compass::N}, 7, 4);
+    people[2].initialize(2, {6, 4}, highFitness, Dir{Compass::N}, 7, 4);
+    people[3].alive = false;
+    people[3].genome = lowFitness;
+    REQUIRE(grid.set(people[1].loc, 1));
+    REQUIRE(grid.set(people[2].loc, 2));
+
+    // With two eligible parents, asexual fitness selection clones the first genome.
+    REQUIRE(SimulationGenerationTestAccess::spawnNewGeneration(simulation, 0, 0) == 2);
+    for (uint16_t index = 1; index <= params.population; ++index) {
+        REQUIRE(people[index].genome);
+        CHECK(people[index].genome->genes() == highFitness->genes());
+    }
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Altruism starts filtering eligible parents for kinship after generation ten",
+                 "[Generation][ParentSelection][Altruism]")
+{
+    resetWorld(Challenge::Altruism);
+    auto parentGenome = std::make_shared<Genome>();
+    parentGenome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
+    auto unrelatedGenome = std::make_shared<Genome>();
+    unrelatedGenome->add(Gene{SENSOR, LOC_Y, ACTION, MOVE_X, -8193});
+    REQUIRE(parentGenome->similarity(unrelatedGenome, params.genomeComparisonMethod) < 0.7f);
+    auto sacrificedGenome = parentGenome;
+    unsigned generation = 11;
+    unsigned expectedParents = 10;
+    bool parentAlive = true;
+
+    SECTION("Generation ten accepts the eligible parent without a kinship match")
+    {
+        generation = 10;
+        sacrificedGenome = unrelatedGenome;
+        expectedParents = 1;
+    }
+    SECTION("Generation eleven keeps one entry per kinship pass")
+    {
+    }
+    SECTION("Generation eleven rejects an unrelated parent")
+    {
+        sacrificedGenome = unrelatedGenome;
+        expectedParents = 0;
+    }
+    SECTION("A sacrifice without an eligible parent leaves the pool empty")
+    {
+        parentAlive = false;
+        expectedParents = 0;
+    }
+
+    people[1].initialize(1, {3, 2}, parentGenome, Dir{Compass::N}, 7, 4);
+    if (!parentAlive) {
+        people[1].alive = false;
+    } else {
+        REQUIRE(grid.set(people[1].loc, 1));
+    }
+    people[2].initialize(2, {9, 6}, sacrificedGenome, Dir{Compass::N}, 7, 4);
+    REQUIRE(grid.set(people[2].loc, 2));
+    people[3].alive = false;
+    people[3].genome = parentGenome;
+
+    REQUIRE(SimulationGenerationTestAccess::spawnNewGeneration(simulation, generation, 0) == expectedParents);
+    for (uint16_t index = 1; index <= params.population; ++index) {
+        REQUIRE(people[index].genome);
+        if (expectedParents == 0) {
+            CHECK(people[index].genome->size() == params.genomeInitialLengthMin);
+        } else {
+            CHECK(people[index].genome->genes() == parentGenome->genes());
+        }
     }
 }
 

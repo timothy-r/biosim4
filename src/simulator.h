@@ -8,7 +8,7 @@
 #include "params.h"       // params from the config file plus some extra stuff
 #include "domain/include/individual.h"        // data structure for an individual
 #include "common/include/grid.h"         // the 2D world where the people live
-#include "signals.h"      // a 2D array of pheromones that overlay the world grid
+#include "domain/include/signals.h"      // a 2D array of pheromones that overlay the world grid
 #include "domain/include/people.h"        // the 2D world where the people live
 #include "random.h"
 

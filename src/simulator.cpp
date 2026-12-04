@@ -30,7 +30,7 @@ extern void endOfGeneration(unsigned generation);
 
 RunMode runMode = RunMode::STOP;
 Grid grid;        // The 2D world where the creatures live
-Signals signals;  // A 2D array of pheromones that overlay the world grid
+Signals signals{grid};  // A 2D array of pheromones that overlay the world grid
 People people{grid};      // The container of all the individuals in the population
 ImageWriter imageWriter; // This is for generating the movies
 
@@ -139,7 +139,7 @@ void simulator(int argc, char **argv)
     // Allocate container space. Once allocated, these container elements
     // will be reused in each new generation.
     grid.init(p.signalLayers, p.sizeX, p.sizeY); // the land on which the people live
-    signals.init(p.signalLayers, p.sizeX, p.sizeY);  // where the pheromones waft
+    signals.init(p.signalLayers);  // where the pheromones waft
     people.init(p.population); // the people themselves
 
     // If imageWriter is to be run in its own thread, start it here:

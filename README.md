@@ -162,7 +162,7 @@ for examples. Also see basicTypes.h for more information.
 ### Pheromones
 
 A simple system is used to simulate pheromones emitted by the individuals. Pheromones
-are called "signals" in simulator-speak (see signals.h and signals.cpp). Struct Signals
+are called "signals" in simulator-speak (see signals.h and signals.cpp). Class Signals
 holds a single layer that overlays the 2D world in class Grid. Each location can contain
 a level of pheromone (there's only a single kind of pheromone supported at present). The
 pheromone level at any grid location is stored as an unsigned 8-bit integer, where zero means no

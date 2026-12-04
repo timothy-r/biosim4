@@ -1,30 +1,18 @@
-#include "../src/simulator.h"
+#include "../include/signals.h"
+#include "../../common/include/grid.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
 
-namespace {
-constexpr uint16_t width = 5;
-constexpr uint16_t height = 3;
-
-const Params testParams = [] {
-    Params params{};
-    params.sizeX = width;
-    params.sizeY = height;
-    return params;
-}();
-} // namespace
-
-// Signals currently uses the simulator globals. The unit test supplies those inputs.
-Grid grid;
-Signals signals;
-const Params &p = testParams;
-
 TEST_CASE("Signals spread, saturate, and decay on their own layer", "[Signals]")
 {
+    constexpr uint16_t width = 5;
+    constexpr uint16_t height = 3;
+    Grid grid;
     grid.init(0, width, height);
-    signals.init(2, width, height);
+    Signals signals{grid};
+    signals.init(2);
     const Coord corner{0, 0};
     const Coord neighbor{1, 0};
     const Coord distant{2, 0};
@@ -73,6 +61,41 @@ TEST_CASE("Signals spread, saturate, and decay on their own layer", "[Signals]")
         CHECK(signals.getMagnitude(0, neighbor) == 0);
         CHECK(signals.getMagnitude(1, corner) == 3);
     }
+}
+
+TEST_CASE("Each Signals instance uses its own grid and layers", "[Signals]")
+{
+    Grid firstGrid;
+    firstGrid.init(0, 5, 3);
+    Signals first{firstGrid};
+    first.init(1);
+
+    Grid secondGrid;
+    secondGrid.init(0, 3, 5);
+    Signals second{secondGrid};
+    second.init(1);
+
+    const Coord sharedCell{2, 2};
+    const Coord firstSource{3, 2};
+    const Coord secondSource{2, 3};
+
+    first.increment(0, firstSource);
+    CHECK(first.getMagnitude(0, firstSource) == 3);
+    CHECK(first.getMagnitude(0, sharedCell) == 1);
+    CHECK(second.getMagnitude(0, sharedCell) == 0);
+    CHECK(second.getMagnitude(0, secondSource) == 0);
+
+    second.increment(0, secondSource);
+    first.fade(0);
+    CHECK(first.getMagnitude(0, firstSource) == 2);
+    CHECK(first.getMagnitude(0, sharedCell) == 0);
+    CHECK(second.getMagnitude(0, secondSource) == 3);
+    CHECK(second.getMagnitude(0, sharedCell) == 1);
+
+    second.zeroFill();
+    CHECK(second.getMagnitude(0, secondSource) == 0);
+    CHECK(second.getMagnitude(0, sharedCell) == 0);
+    CHECK(first.getMagnitude(0, firstSource) == 2);
 }
 
 } // namespace BS

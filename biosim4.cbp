@@ -72,8 +72,8 @@
 		<Unit filename="src/random.cpp" />
 		<Unit filename="src/random.h" />
 		<Unit filename="src/sensors-actions.h" />
-		<Unit filename="src/signals.cpp" />
-		<Unit filename="src/signals.h" />
+		<Unit filename="src/domain/src/signals.cpp" />
+		<Unit filename="src/domain/include/signals.h" />
 		<Unit filename="src/simulator.cpp" />
 		<Unit filename="src/simulator.h" />
 		<Unit filename="src/spawnNewGeneration.cpp" />

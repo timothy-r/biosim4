@@ -14,7 +14,7 @@ struct Params {
     unsigned stepsPerGeneration; // > 0
     unsigned maxGenerations; // >= 0
     unsigned numThreads; // > 0
-    unsigned signalLayers; // >= 0
+    unsigned signalLayers; // >= 1
     unsigned genomeMaxLength; // > 0
     unsigned maxNumberNeurons; // > 0
     double pointMutationRate; // 0.0..1.0

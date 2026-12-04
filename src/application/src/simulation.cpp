@@ -12,7 +12,11 @@
 #include <chrono>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
+#include <exception>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <algorithm>
 #include <omp.h>
@@ -189,24 +193,31 @@ void Simulation::endOfGeneration(unsigned generation)
 }
 
 
+void Simulation::prepareGeneration(RandomUintGenerator &generator)
+{
+    GridBuilder gridBuilder(generator);
+    gridBuilder.createBarrier(grid, GridBuilder::barrierType(params.barrierType));
+
+    std::size_t availableCells = 0;
+    for (unsigned x = 0; x < grid.sizeX(); ++x) {
+        for (unsigned y = 0; y < grid.sizeY(); ++y) {
+            availableCells += grid.at(x, y) == Grid::EMPTY;
+        }
+    }
+    if (params.population > availableCells) {
+        throw std::invalid_argument("Population " + std::to_string(params.population)
+                                    + " exceeds the " + std::to_string(availableCells)
+                                    + " available cells after placing barriers.");
+    }
+    signals.zeroFill();
+}
+
 // Requires that the grid, signals, and people containers have been allocated.
 // This will erase the grid and signal layers, then create a new population in
 // the people container at random locations with random genomes.
 void Simulation::initializeRandomPopulation(RandomUintGenerator &generator)
 {
-    // The grid has already been allocated, just clear and reuse it
-    grid.zeroFill();
-
-    // use a GridBuilder to create the barriers
-    auto barrierType = GridBuilder::barrierType(params.barrierType);
-
-    GridBuilder gridBuilder = GridBuilder(generator);
-    gridBuilder.createBarrier(grid, barrierType);
-
-    // grid.createBarrier(params.barrierType);
-
-    // The signal layers have already been allocated, so just reuse them
-    signals.zeroFill();
+    prepareGeneration(generator);
 
     GenomeBuilder genomeBuilder = GenomeBuilder(
         generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
@@ -255,19 +266,7 @@ void Simulation::initializeRandomPopulation(RandomUintGenerator &generator)
 void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes,
                                          RandomUintGenerator &generator)
 {
-    // extern Genome generateChildGenome(const std::vector<Genome> &parentGenomes);
-
-    // The grid, signals, and people containers have already been allocated, just
-    // clear them if needed and reuse the elements
-    grid.zeroFill();
-
-    auto barrierType = GridBuilder::barrierType(params.barrierType);
-
-    GridBuilder gridBuilder = GridBuilder(generator);
-    gridBuilder.createBarrier(grid, barrierType);
-
-    // grid.createBarrier(params.barrierType);
-    signals.zeroFill();
+    prepareGeneration(generator);
 
     GenomeBuilder genomeBuilder = GenomeBuilder(
         generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
@@ -806,6 +805,7 @@ void Simulation::run(int argc, char **argv)
     initializeRandomPopulation(generators.front());
     runMode = RunMode::RUN;
     unsigned murderCount;
+    std::exception_ptr generationError;
 
     // Inside the parallel region, be sure that shared data is not modified. Do the
     // modifications in the single-thread regions.
@@ -842,17 +842,26 @@ void Simulation::run(int argc, char **argv)
             {
                 endOfGeneration(generation);
                 paramManager.reloadFromConfigFile(generation + 1, people);
-                unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
-                if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
-                    output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
-                }
-                if (numberSurvivors == 0) {
-                    generation = 0;  // start over
-                } else {
-                    ++generation;
+                try {
+                    unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
+                    if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
+                        output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
+                    }
+                    if (numberSurvivors == 0) {
+                        generation = 0;  // start over
+                    } else {
+                        ++generation;
+                    }
+                } catch (const std::invalid_argument &) {
+                    // Leave the OpenMP region before propagating an invalid generation configuration.
+                    generationError = std::current_exception();
+                    runMode = RunMode::ABORT;
                 }
             }
         }
+    }
+    if (generationError) {
+        std::rethrow_exception(generationError);
     }
     output.displaySampleGenomes(people, params.population, 3); // final report, for debugging
 

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 namespace BS {
 namespace {
@@ -541,6 +542,115 @@ TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengt
         manager.reloadFromConfigFile(1, people);
         CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::JaroWinkler);
     }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation can fill every available cell",
+                 "[Application][Simulation][Capacity]")
+{
+    std::string settings = std::string(regressionSettings) + "\nsizeX = 4\nsizeY = 4\n";
+    unsigned population = 16;
+    SECTION("All sixteen cells are available without barriers")
+    {
+        settings += "\nbarrierType = 0\npopulation = 16\n";
+    }
+    SECTION("A vertical barrier leaves ten cells available")
+    {
+        settings += "\nbarrierType = 1\npopulation = 10\n";
+        population = 10;
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.initialPopulation == population);
+    for (const auto &epoch : output.epochs) {
+        CHECK(epoch.population == population);
+        CHECK(epoch.survivors > 0);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects an overfull initial world",
+                 "[Application][Simulation][Capacity]")
+{
+    std::string settings = std::string(regressionSettings) + "\nsizeX = 4\nsizeY = 4\n";
+    std::string error;
+    SECTION("The population exceeds the whole grid")
+    {
+        settings += "\nbarrierType = 0\npopulation = 17\n";
+        error = "Population 17 exceeds the 16 available cells";
+    }
+    SECTION("The population fits only if the barrier cells are counted")
+    {
+        settings += "\nbarrierType = 1\npopulation = 11\n";
+        error = "Population 11 exceeds the 10 available cells";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
+    CHECK(output.epochs.empty());
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A scheduled barrier can make the next generation too crowded",
+                 "[Application][Simulation][Capacity][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        sizeX = 4
+        sizeY = 4
+        population = 16
+        barrierType = 0
+        barrierType@1 = 1
+        numThreads = 4
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(
+        "Population 16 exceeds the 10 available cells"));
+    REQUIRE(output.epochs.size() == 1);
+    CHECK(output.epochs.front().generation == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects zero signal layers before creating the world",
+                 "[Application][Simulation][Signals]")
+{
+    writeConfig(std::string(regressionSettings) + "\nsignalLayers = 0\n");
+    RecordingOutput output;
+    Simulation simulation(output);
+
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring("signalLayers must be at least 1"));
+    CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects invalid genome settings before creating the world",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    std::string settings(regressionSettings);
+    std::string error;
+    SECTION("The comparison method does not exist")
+    {
+        settings += "\ngenomeComparisonMethod = 99\n";
+        error = "genomeComparisonMethod must be 0";
+    }
+    SECTION("The initial genome length range is reversed")
+    {
+        settings += "\ngenomeComparisonMethod = 0\ngenomeInitialLengthMin = 16\ngenomeInitialLengthMax = 12\n";
+        error = "genomeInitialLengthMin must not exceed genomeInitialLengthMax";
+    }
+    SECTION("The initial length exceeds the genome length limit")
+    {
+        settings += "\ngenomeMaxLength = 23\n";
+        error = "genomeInitialLengthMax must not exceed genomeMaxLength";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
+    CHECK(output.worldStarts == 0);
 }
 
 } // namespace

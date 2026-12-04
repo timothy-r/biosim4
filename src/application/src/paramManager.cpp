@@ -1,4 +1,5 @@
 #include "../include/paramManager.h"
+#include "../../common/include/grid.h"
 #include "../../domain/include/people.h"
 
 #include <algorithm>
@@ -327,6 +328,16 @@ bool usesHamming(GenomeComparisonMethod method)
 
 const char *genomeConfigurationError(const Params &params)
 {
+    if (params.genomeComparisonMethod != GenomeComparisonMethod::JaroWinkler
+        && !usesHamming(params.genomeComparisonMethod)) {
+        return "genomeComparisonMethod must be 0 (Jaro-Winkler), 1 (Hamming Bits), or 2 (Hamming Bytes).";
+    }
+    if (params.genomeInitialLengthMin > params.genomeInitialLengthMax) {
+        return "genomeInitialLengthMin must not exceed genomeInitialLengthMax.";
+    }
+    if (params.genomeInitialLengthMax > params.genomeMaxLength) {
+        return "genomeInitialLengthMax must not exceed genomeMaxLength.";
+    }
     if (usesHamming(params.genomeComparisonMethod)
         && (params.genomeInitialLengthMin != params.genomeInitialLengthMax
             || params.geneInsertionDeletionRate != 0.0)) {
@@ -358,6 +369,12 @@ auto startupSettings(Params &params)
 
 void ParamManager::checkParameters() const
 {
+    if (privParams.signalLayers == 0) {
+        throw std::invalid_argument("signalLayers must be at least 1 because the simulator uses layer 0.");
+    }
+    if (privParams.population >= Grid::BARRIER) {
+        throw std::invalid_argument("Population exceeds the number of agent IDs the grid can represent.");
+    }
     if (const auto *error = genomeConfigurationError(privParams)) {
         throw std::invalid_argument(error);
     }

@@ -32,6 +32,7 @@ private:
     void endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator);
     void endOfGeneration(unsigned generation);
 
+    void prepareGeneration(RandomUintGenerator &generator);
     void initializeRandomPopulation(RandomUintGenerator &generator);
     void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes, RandomUintGenerator &generator);
     unsigned spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator);

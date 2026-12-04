@@ -195,7 +195,7 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
         unsigned reportedGeneration;
         unsigned reportedSurvivors;
         float diversity;
-        unsigned genomeLength;
+        double genomeLength;
         unsigned reportedMurders;
         REQUIRE(static_cast<bool>(report >> reportedGeneration >> reportedSurvivors >> diversity
                                   >> genomeLength >> reportedMurders));

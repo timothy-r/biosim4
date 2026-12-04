@@ -202,7 +202,7 @@ static float averageGenomeLength(const People &people, unsigned populationSize, 
         sum += people[generator(1, populationSize)].genome->size();
         ++numberSamples;
     }
-    return sum / numberSamples;
+    return static_cast<float>(sum) / numberSamples;
 }
 
 

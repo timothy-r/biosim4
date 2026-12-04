@@ -20,6 +20,7 @@
 #include <sstream>
 #include <string>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
@@ -134,6 +135,33 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation resets and appends
     REQUIRE(static_cast<bool>(std::getline(report, line)));
     CHECK(line == "1 2 0 1 1");
     CHECK_FALSE(static_cast<bool>(std::getline(report, line)));
+}
+
+TEST_CASE_METHOD(PresentationFixture, "Epoch logs preserve the fractional mean genome length",
+                 "[Presentation][SimulationPresentation][EpochLog]")
+{
+    params.population = 2;
+    params.genomeComparisonMethod = GenomeComparisonMethod::JaroWinkler;
+    people.init(params.population);
+    const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};
+    people[1].genome = std::make_shared<Genome>();
+    people[1].genome->add(gene);
+    people[2].genome = std::make_shared<Genome>();
+    people[2].genome->add(gene);
+    people[2].genome->add(gene);
+
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    presentation.appendEpochLog(0, 2, 0, people, params, generator);
+
+    std::ifstream report(directory.path() / "epoch-log.txt");
+    unsigned generation, survivors, murders;
+    double diversity, averageLength;
+    REQUIRE(static_cast<bool>(report >> generation >> survivors >> diversity >> averageLength >> murders));
+    CHECK(generation == 0);
+    CHECK(survivors == 2);
+    CHECK(averageLength == Catch::Approx(1.53));
+    CHECK(murders == 0);
 }
 
 TEST_CASE_METHOD(PresentationFixture, "ImageWriter skips empty generations and discards reset frames",

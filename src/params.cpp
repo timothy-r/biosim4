@@ -58,7 +58,7 @@ void ParamManager::setDefaults()
     privParams.agentSize = 4;
     privParams.genomeAnalysisStride = privParams.videoStride;
     privParams.displaySampleGenomes = 5;
-    privParams.genomeComparisonMethod = 1;
+    privParams.genomeComparisonMethod = GenomeComparisonMethod::HammingBits;
     privParams.updateGraphLog = true;
     privParams.updateGraphLogStride = privParams.videoStride;
     privParams.deterministic = false;
@@ -241,7 +241,7 @@ void ParamManager::ingestParameter(std::string name, std::string val)
             privParams.displaySampleGenomes = uVal; break;
         }
         else if (name == "genomecomparisonmethod" && isUint) {
-            privParams.genomeComparisonMethod = uVal; break;
+            privParams.genomeComparisonMethod = static_cast<GenomeComparisonMethod>(uVal); break;
         }
         else if (name == "updategraphlog" && isBool) {
             privParams.updateGraphLog = bVal; break;

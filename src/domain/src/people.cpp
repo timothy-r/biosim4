@@ -4,7 +4,9 @@
 
 #include "../include/people.h"
 #include "../../common/include/grid.h"
+#include "../../common/include/random.h"
 
+#include <algorithm>
 #include <cassert>
 #include <utility>
 
@@ -94,6 +96,26 @@ void People::drainMoveQueue()
 unsigned People::deathQueueSize() const
 {
     return deathQueue.size();
+}
+
+
+float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const
+{
+    // At least two individuals plus the reserved slot are needed to sample a pair.
+    if (individuals.size() <= 2) {
+        return 0.0f;
+    }
+
+    const auto populationSize = static_cast<unsigned>(individuals.size() - 1);
+    const unsigned sampleCount = std::min(1000U, populationSize);
+    float similaritySum = 0.0f;
+
+    for (unsigned sample = 0; sample < sampleCount; ++sample) {
+        const unsigned first = generator(1, populationSize - 1);
+        similaritySum += individuals[first].genome->similarity(individuals[first + 1].genome, method);
+    }
+
+    return 1.0f - similaritySum / sampleCount;
 }
 
 

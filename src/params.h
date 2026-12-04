@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "domain/include/genome.h"
+
 // To add a new parameter:
 //    1. Add a member to struct Params in params.h.
 //    2. Add a member and its default value to privParams in ParamManager::setDefault()
@@ -49,7 +51,7 @@ struct Params {
     unsigned agentSize;
     unsigned genomeAnalysisStride; // > 0
     unsigned displaySampleGenomes; // >= 0
-    unsigned genomeComparisonMethod; // 0 = Jaro-Winkler; 1 = Hamming
+    GenomeComparisonMethod genomeComparisonMethod;
     bool updateGraphLog;
     unsigned updateGraphLogStride; // > 0
     unsigned challenge;

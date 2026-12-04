@@ -8,7 +8,6 @@
 #include <string>
 #include "simulator.h"
 #include "analysis.h"
-#include "genome-neurons.h"
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.
@@ -282,7 +281,8 @@ void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murd
     foutput.open(p.logDir + "/epoch-log.txt", std::ios::app);
 
     if (foutput.is_open()) {
-        foutput << generation << " " << numberSurvivors << " " << geneticDiversity()
+        foutput << generation << " " << numberSurvivors << " "
+                << people.geneticDiversity(p.genomeComparisonMethod, randomUint)
                 << " " << averageGenomeLength() << " " << murderCount << std::endl;
     } else {
         assert(false);

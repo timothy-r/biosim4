@@ -71,10 +71,10 @@
     [x] Gene
     [x] Genome - convert to a class
     [x] Signals
-    [] Sensor
-    [] Actions
-    * genome-compare.cpp
-    * factory / builders of the domain
+    [x] Sensor
+    [x] Actions
+    [x] genome-compare.cpp
+    [x] factory / builders of the domain
 
 * move executeActions() to be an Individual class method
 

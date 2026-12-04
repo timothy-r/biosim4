@@ -1,9 +1,29 @@
 #include "../include/genome.h"
 #include "./test_helper.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
+
+    TEST_CASE("Genome similarity uses the selected comparison method", "[Genome]")
+    {
+        const Gene first{SENSOR, 0, ACTION, 0, 0};
+        const Gene second{SENSOR, 0, ACTION, 0, 1};
+
+        Genome genome;
+        genome.add(first);
+        genome.add(first);
+        auto other = std::make_shared<Genome>();
+        other->add(first);
+        other->add(second);
+
+        CHECK(genome.similarity(other, GenomeComparisonMethod::JaroWinkler) == Catch::Approx(2.0 / 3.0));
+        CHECK(genome.similarity(other, GenomeComparisonMethod::HammingBits)
+              == Catch::Approx(1.0 - 1.0 / (8 * sizeof(Gene))));
+        CHECK(genome.similarity(other, GenomeComparisonMethod::HammingBytes)
+              == Catch::Approx(1.0 / (2 * sizeof(Gene))));
+    }
 
     TEST_CASE("TestSize","[Genome]") {
         

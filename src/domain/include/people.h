@@ -10,6 +10,7 @@
 namespace BS {
 
 class Grid;
+struct RandomUintGenerator;
 
 // This class keeps track of alive and dead Individual's and where they
 // are in the Grid.
@@ -35,6 +36,9 @@ public:
     void queueForMove(const Individual &, Coord newLoc);
     void drainMoveQueue();
     unsigned deathQueueSize() const;
+
+    // Samples adjacent indices from the stored population, including dead individuals.
+    float geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const;
     // getIndividual() does no error checking -- check first that loc is occupied
     Individual &getIndividual(Coord loc);
     const Individual &getIndividual(Coord loc) const;

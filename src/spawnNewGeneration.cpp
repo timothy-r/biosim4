@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cassert>
 #include "simulator.h"
-#include "genome-neurons.h"
 #include "common/include/gridBuilder.h"
 #include "domain/include/genomeBuilder.h"
 #include "domain/include/individualBuilder.h"
@@ -202,7 +201,7 @@ unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
                             const std::pair<uint16_t, float> &possibleParent = parents[(startIndex + count) % parents.size()];
                             const std::shared_ptr<Genome> g1 = people[sacrificedIndex].genome;
                             const std::shared_ptr<Genome> g2 = people[possibleParent.first].genome;
-                            float similarity = genomeSimilarity(g1, g2);
+                            float similarity = g1->similarity(g2, p.genomeComparisonMethod);
                             if (similarity >= threshold) {
                                 survivingKin.push_back(possibleParent);
                                 // mark this one so we don't use it again?

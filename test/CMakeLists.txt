@@ -39,7 +39,6 @@ set(
     
     ../src/common/src/random.cpp
     ../src/common/src/dirFactory.cpp
-    ../src/genome-compare.cpp
     ../src/spawnNewGeneration.cpp
     ../src/survival-criteria.cpp
     test_generation.cpp

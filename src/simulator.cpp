@@ -18,7 +18,6 @@
 #include "analysis.h"
 #include "domain/include/individualSensorContext.h"
 #include "simulator.h"     // the simulator data structures
-#include "genome-neurons.h"
 #include "imageWriter.h"   // this is for generating the movies
 
 namespace BS {
@@ -81,7 +80,7 @@ void simStepOneIndiv(Individual &indiv, unsigned simStep)
             if (grid.isInBounds(loc) && grid.isOccupiedAt(loc)) {
                 const Individual &neighbor = people.getIndividual(loc);
                 if (neighbor.alive) {
-                    return genomeSimilarity(genome, neighbor.genome);
+                    return genome->similarity(neighbor.genome, p.genomeComparisonMethod);
                 }
             }
             return 0.0f;

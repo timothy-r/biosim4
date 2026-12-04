@@ -1,6 +1,8 @@
 #include "../include/people.h"
 #include "../../common/include/grid.h"
+#include "../../common/include/random.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
@@ -158,6 +160,31 @@ TEST_CASE("People handles deferred deaths and supports const lookups", "[People]
         CHECK(&constPeople.getIndividual(start) == &individual);
         CHECK(&constPeople[individual.index] == &individual);
     }
+}
+
+TEST_CASE("People samples its own genomes with the selected comparison method", "[People][GeneticDiversity]")
+{
+    Grid grid;
+    People people{grid};
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    const auto method = GenomeComparisonMethod::JaroWinkler;
+
+    CHECK(people.geneticDiversity(method, generator) == 0.0f);
+    people.init(1);
+    CHECK(people.geneticDiversity(method, generator) == 0.0f);
+
+    people.init(2);
+
+    people[1].genome = std::make_shared<Genome>();
+    people[1].genome->add(Gene{SENSOR, 0, ACTION, 0, 0});
+    people[2].genome = std::make_shared<Genome>();
+    people[2].genome->add(Gene{SENSOR, 0, ACTION, 0, 1});
+
+    CHECK(people.geneticDiversity(method, generator) == 1.0f);
+    CHECK(people.geneticDiversity(GenomeComparisonMethod::HammingBytes, generator) == 1.0f);
+    CHECK(people.geneticDiversity(GenomeComparisonMethod::HammingBits, generator)
+          == Catch::Approx(2.0 / (8 * sizeof(Gene))));
 }
 
 } // namespace BS

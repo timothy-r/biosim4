@@ -113,6 +113,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
     if (settings.recordVideo) {
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
+    output.publishLiveFrame(settings.displayScale, settings.agentSize);
 }
 
 

@@ -244,6 +244,16 @@ docker run --rm -ti -v `pwd`:/app --name biosim biosim4 make
 ```
 When you exit the container, the files compiled in your container files will persist in `./bin`.
 
+#### Live JPEG output
+
+Set `BIOSIM4_LIVE_FRAME_DIR` to a writable directory to enable live JPEG publishing.
+The simulator replaces `latest.jpg` after completed steps, up to about 12 frames per second.
+Normal video recording has its own INI settings.
+
+[examples/live-viewer.ini](examples/live-viewer.ini) is a demo configuration. The sibling
+`biosim-viewer` repository contains the browser UI, and `web-platform` runs the Docker
+Compose services that serve it.
+
 #### CMake
 
 A `CMakeList.txt` file is provided to allow development, build, test, installation and packaging with the CMake tool chain and all IDE's that support CMake. 

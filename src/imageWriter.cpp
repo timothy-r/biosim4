@@ -7,29 +7,29 @@
 #include <mutex>
 #include <condition_variable>
 #include <chrono>
-#include "simulation.h"
 #include "imageWriter.h"
+#include "common/include/grid.h"
+#include "domain/include/people.h"
+#include "params.h"
 #define cimg_use_opencv 1
 #define cimg_display 0
 #include "CImg.h"
 
 namespace BS {
 
-cimg_library::CImgList<uint8_t> imageList;
-
-// Pushes a new image frame onto .imageList.
+// Adds a rendered frame to this writer's video buffer.
 //
-void saveOneFrameImmed(const ImageFrameData &data)
+void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
 {
     using namespace cimg_library;
 
-    CImg<uint8_t> image(p.sizeX * p.displayScale, p.sizeY * p.displayScale,
+    CImg<uint8_t> image(params.sizeX * params.displayScale, params.sizeY * params.displayScale,
                         1,   // Z depth
                         3,   // color channels
                         255);  // initial value
     uint8_t color[3];
     std::stringstream imageFilename;
-    imageFilename << p.imageDir << "frame-"
+    imageFilename << params.imageDir << "frame-"
                   << std::setfill('0') << std::setw(6) << data.generation
                   << '-' << std::setfill('0') << std::setw(6) << data.simStep
                   << ".png";
@@ -39,8 +39,8 @@ void saveOneFrameImmed(const ImageFrameData &data)
     color[0] = color[1] = color[2] = 0x88;
     for (Coord loc : data.barrierLocs) {
             image.draw_rectangle(
-                loc.x       * p.displayScale - (p.displayScale / 2), ((p.sizeY - loc.y) - 1)   * p.displayScale - (p.displayScale / 2),
-                (loc.x + 1) * p.displayScale, ((p.sizeY - (loc.y - 0))) * p.displayScale,
+                loc.x       * params.displayScale - (params.displayScale / 2), ((params.sizeY - loc.y) - 1)   * params.displayScale - (params.displayScale / 2),
+                (loc.x + 1) * params.displayScale, ((params.sizeY - (loc.y - 0))) * params.displayScale,
                 color,  // rgb
                 1.0);  // alpha
     }
@@ -66,32 +66,35 @@ void saveOneFrameImmed(const ImageFrameData &data)
             }
 
         image.draw_circle(
-                data.indivLocs[i].x * p.displayScale,
-                ((p.sizeY - data.indivLocs[i].y) - 1) * p.displayScale,
-                p.agentSize,
+                data.indivLocs[i].x * params.displayScale,
+                ((params.sizeY - data.indivLocs[i].y) - 1) * params.displayScale,
+                params.agentSize,
                 color,  // rgb
                 1.0);  // alpha
     }
 
     //image.save_png(imageFilename.str().c_str(), 3);
-    imageList.push_back(image);
+    imageList->push_back(image);
 
     //CImgDisplay local(image, "biosim3");
 }
 
 
-// Starts the image writer asynchronous thread.
-ImageWriter::ImageWriter()
-    : droppedFrameCount{0}, busy{true}, dataReady{false},
-      abortRequested{false}
+ImageWriter::ImageWriter(const Grid &grid, const People &people, const Params &params)
+    : droppedFrameCount{0}, grid{grid}, people{people}, params{params},
+      imageList{std::make_unique<cimg_library::CImgList<uint8_t>>()},
+      busy{true}, dataReady{false}, abortRequested{false}
 {
     startNewGeneration();
 }
 
 
+ImageWriter::~ImageWriter() = default;
+
+
 void ImageWriter::startNewGeneration()
 {
-    imageList.clear();
+    imageList->clear();
     skippedFrames = 0;
 }
 
@@ -126,7 +129,7 @@ bool ImageWriter::saveVideoFrame(unsigned simStep, unsigned generation)
         data.barrierLocs.clear();
         data.signalLayers.clear();
         //todo!!!
-        for (uint16_t index = 1; index <= p.population; ++index) {
+        for (uint16_t index = 1; index <= params.population; ++index) {
             const Individual &indiv = people[index];
             if (indiv.alive) {
                 data.indivLocs.push_back(indiv.loc);
@@ -167,7 +170,7 @@ bool ImageWriter::saveVideoFrameSync(unsigned simStep, unsigned generation)
     data.barrierLocs.clear();
     data.signalLayers.clear();
     //todo!!!
-    for (uint16_t index = 1; index <= p.population; ++index) {
+    for (uint16_t index = 1; index <= params.population; ++index) {
         const Individual &indiv = people[index];
         if (indiv.alive) {
             data.indivLocs.push_back(indiv.loc);
@@ -188,13 +191,13 @@ bool ImageWriter::saveVideoFrameSync(unsigned simStep, unsigned generation)
 // ToDo: put save_video() in its own thread
 void ImageWriter::saveGenerationVideo(unsigned generation)
 {
-    if (imageList.size() > 0) {
+    if (imageList->size() > 0) {
         std::stringstream videoFilename;
-        videoFilename << p.imageDir.c_str() << "/gen-"
+        videoFilename << params.imageDir.c_str() << "/gen-"
                       << std::setfill('0') << std::setw(6) << generation
                       << ".avi";
         cv::setNumThreads(2);
-        imageList.save_video(videoFilename.str().c_str(),
+        imageList->save_video(videoFilename.str().c_str(),
                              25,
                              "H264");
         if (skippedFrames > 0) {

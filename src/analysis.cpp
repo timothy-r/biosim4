@@ -6,8 +6,11 @@
 #include <cassert>
 #include <cstring>
 #include <string>
-#include "simulation.h"
 #include "analysis.h"
+#include "common/include/random.h"
+#include "domain/include/people.h"
+#include "domain/include/signals.h"
+#include "params.h"
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.
@@ -187,10 +190,10 @@ void Individual::printGenome() const
 //        bool actionDisplayed = false;
 //        for (auto & conn : nnet.connections) {
 //
-//            assert((conn.sourceType == NEURON && conn.sourceNum < p.maxNumberNeurons)
+//            assert((conn.sourceType == NEURON && conn.sourceNum < params.maxNumberNeurons)
 //                || (conn.sourceType == SENSOR && conn.sourceNum < Sensor::NUM_SENSES));
 //            assert((conn.sinkType == ACTION && conn.sinkNum < Action::NUM_ACTIONS)
-//                || (conn.sinkType == NEURON && conn.sinkNum < p.maxNumberNeurons));
+//                || (conn.sinkType == NEURON && conn.sinkNum < params.maxNumberNeurons));
 //
 //            if (conn.sinkType == ACTION && (conn.sinkNum) == action) {
 //                if (!actionDisplayed) {
@@ -252,14 +255,14 @@ void Individual::printIGraphEdgeList() const
 }
 
 
-float averageGenomeLength()
+static float averageGenomeLength(const People &people, unsigned populationSize, RandomUintGenerator &generator)
 {
     unsigned count = 100;
     unsigned numberSamples = 0;
     unsigned long sum = 0;
 
     while (count-- > 0) {
-        sum += people[randomUint(1, p.population)].genome->size();
+        sum += people[generator(1, populationSize)].genome->size();
         ++numberSamples;
     }
     return sum / numberSamples;
@@ -269,21 +272,22 @@ float averageGenomeLength()
 // The epoch log contains one line per generation in a format that can be
 // fed to graphlog.gp to produce a chart of the simulation progress.
 // ToDo: remove hardcoded filename.
-void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount)
+void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount,
+                    const People &people, const Params &params, RandomUintGenerator &generator)
 {
     std::ofstream foutput;
 
     if (generation == 0) {
-        foutput.open(p.logDir + "/epoch-log.txt");
+        foutput.open(params.logDir + "/epoch-log.txt");
         foutput.close();
     }
 
-    foutput.open(p.logDir + "/epoch-log.txt", std::ios::app);
+    foutput.open(params.logDir + "/epoch-log.txt", std::ios::app);
 
     if (foutput.is_open()) {
         foutput << generation << " " << numberSurvivors << " "
-                << people.geneticDiversity(p.genomeComparisonMethod, randomUint)
-                << " " << averageGenomeLength() << " " << murderCount << std::endl;
+                << people.geneticDiversity(params.genomeComparisonMethod, generator)
+                << " " << averageGenomeLength(people, params.population, generator) << " " << murderCount << std::endl;
     } else {
         assert(false);
     }
@@ -291,7 +295,7 @@ void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murd
 
 
 // Print stats about pheromone usage.
-void displaySignalUse()
+void displaySignalUse(const Signals &signals, const Params &params)
 {
     if (Sensor::SIGNAL0 > Sensor::NUM_SENSES && Sensor::SIGNAL0_FWD > Sensor::NUM_SENSES && Sensor::SIGNAL0_LR > Sensor::NUM_SENSES) {
         return;
@@ -300,8 +304,8 @@ void displaySignalUse()
     unsigned long long sum = 0;
     unsigned count = 0;
 
-    for (int16_t x = 0; x < p.sizeX; ++x) {
-        for (int16_t y = 0; y < p.sizeY; ++y) {
+    for (int16_t x = 0; x < params.sizeX; ++x) {
+        for (int16_t y = 0; y < params.sizeY; ++y) {
             unsigned magnitude = signals.getMagnitude(0, { x, y });
             if (magnitude != 0) {
                 ++count;
@@ -309,19 +313,19 @@ void displaySignalUse()
             }
         }
     }
-    std::cout << "Signal spread " << ((double)count / (p.sizeX * p.sizeY)) << "%, average " << ((double)sum / (p.sizeX * p.sizeY)) << std::endl;
+    std::cout << "Signal spread " << ((double)count / (params.sizeX * params.sizeY)) << "%, average " << ((double)sum / (params.sizeX * params.sizeY)) << std::endl;
 }
 
 
 // Print how many connections occur from each kind of sensor neuron and to
 // each kind of action neuron over the entire population. This helps us to
 // see which sensors and actions are most useful for survival.
-void displaySensorActionReferenceCounts()
+static void displaySensorActionReferenceCounts(const People &people, unsigned populationSize)
 {
     std::vector<unsigned> sensorCounts(Sensor::NUM_SENSES, 0);
     std::vector<unsigned> actionCounts(Action::NUM_ACTIONS, 0);
 
-    for (unsigned index = 1; index <= p.population; ++index) {
+    for (unsigned index = 1; index <= populationSize; ++index) {
         if (people[index].alive) {
             const Individual &indiv = people[index];
             for (const Gene &gene : indiv.nnet.connections) {
@@ -352,10 +356,10 @@ void displaySensorActionReferenceCounts()
 }
 
 
-void displaySampleGenomes(unsigned count)
+void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count)
 {
     unsigned index = 1; // indexes start at 1
-    for (index = 1; count > 0 && index <= p.population; ++index) {
+    for (index = 1; count > 0 && index <= populationSize; ++index) {
         if (people[index].alive) {
             std::cout << "---------------------------\nIndividual ID " << index << std::endl;
             people[index].printGenome();
@@ -370,7 +374,7 @@ void displaySampleGenomes(unsigned count)
         }
     }
 
-    displaySensorActionReferenceCounts();
+    displaySensorActionReferenceCounts(people, populationSize);
 }
 
 } // end namespace BS

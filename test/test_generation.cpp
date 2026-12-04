@@ -13,14 +13,30 @@
 namespace BS {
 
 struct SimulationGenerationTestAccess {
-    static void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parents)
+    static constexpr unsigned rightHalfChallenge = Simulation::CHALLENGE_RIGHT_HALF;
+
+    static void resetWorld(Simulation &simulation, const char *config)
     {
-        Simulation::initializeNewGeneration(parents);
+        simulation.paramManager.setDefaults();
+        simulation.paramManager.registerConfigFile(config);
+        simulation.paramManager.updateFromConfigFile(0);
+        simulation.initializeWorld();
     }
 
-    static unsigned spawnNewGeneration(unsigned generation, unsigned murderCount)
+    static Grid &grid(Simulation &simulation) { return simulation.grid; }
+    static Signals &signals(Simulation &simulation) { return simulation.signals; }
+    static People &people(Simulation &simulation) { return simulation.people; }
+    static const Params &params(const Simulation &simulation) { return simulation.params; }
+    static RandomUintGenerator &generator(Simulation &simulation) { return simulation.generators.front(); }
+
+    static void initializeNewGeneration(Simulation &simulation, const std::vector<std::shared_ptr<Genome>> &parents)
     {
-        return Simulation::spawnNewGeneration(generation, murderCount);
+        simulation.initializeNewGeneration(parents, generator(simulation));
+    }
+
+    static unsigned spawnNewGeneration(Simulation &simulation, unsigned generation, unsigned murderCount)
+    {
+        return simulation.spawnNewGeneration(generation, murderCount, generator(simulation));
     }
 };
 
@@ -52,7 +68,10 @@ public:
                  << "sizeY = 8\n"
                  << "population = " << population << '\n'
                  << "signalLayers = 2\n"
-                 << "challenge = " << CHALLENGE_RIGHT_HALF << '\n'
+                 << "numThreads = 1\n"
+                 << "deterministic = true\n"
+                 << "RNGSeed = 12345\n"
+                 << "challenge = " << SimulationGenerationTestAccess::rightHalfChallenge << '\n'
                  << "barrierType = " << GridBuilder::vertical_bar << '\n'
                  << "genomeInitialLengthMin = 4\n"
                  << "genomeInitialLengthMax = 4\n"
@@ -66,23 +85,21 @@ public:
         settings.close();
         REQUIRE(settings.good());
 
-        paramManager.setDefaults();
-        paramManager.registerConfigFile(config.c_str());
-        paramManager.updateFromConfigFile(0);
-        REQUIRE(p.population == population);
-        REQUIRE(p.logDir == directory.string());
-
-        grid.init(p.signalLayers, p.sizeX, p.sizeY);
-        grid.zeroFill();
-        signals.init(p.signalLayers);
-        people.init(p.population);
-        randomUint.initialize(true, 12345);
+        SimulationGenerationTestAccess::resetWorld(simulation, config.c_str());
+        REQUIRE(params.population == population);
+        REQUIRE(params.logDir == directory.string());
     }
 
     std::filesystem::path epochLog() const
     {
         return directory / "epoch-log.txt";
     }
+
+    Simulation simulation;
+    Grid &grid = SimulationGenerationTestAccess::grid(simulation);
+    People &people = SimulationGenerationTestAccess::people(simulation);
+    Signals &signals = SimulationGenerationTestAccess::signals(simulation);
+    const Params &params = SimulationGenerationTestAccess::params(simulation);
 
 private:
     std::filesystem::path directory;
@@ -108,7 +125,7 @@ TEST_CASE_METHOD(GenerationFixture, "New generation rebuilds occupancy and clear
 
     auto parent = std::make_shared<Genome>();
     parent->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
-    SimulationGenerationTestAccess::initializeNewGeneration({parent});
+    SimulationGenerationTestAccess::initializeNewGeneration(simulation, {parent});
     CHECK_FALSE(std::filesystem::exists(epochLog()));
 
     CHECK_FALSE(grid.isBarrierAt(oldBarrier));
@@ -128,7 +145,7 @@ TEST_CASE_METHOD(GenerationFixture, "New generation rebuilds occupancy and clear
         }
     }
 
-    for (uint16_t index = 1; index <= p.population; ++index) {
+    for (uint16_t index = 1; index <= params.population; ++index) {
         const Individual &individual = people[index];
         CHECK(appearances[index] == 1);
         CHECK(individual.index == index);
@@ -167,7 +184,7 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
         constexpr unsigned generation = 7;
         constexpr unsigned murderCount = 2;
 
-        CHECK(SimulationGenerationTestAccess::spawnNewGeneration(generation, murderCount) == expectedSurvivors);
+        CHECK(SimulationGenerationTestAccess::spawnNewGeneration(simulation, generation, murderCount) == expectedSurvivors);
         std::ifstream report(epochLog());
         unsigned reportedGeneration;
         unsigned reportedSurvivors;
@@ -187,7 +204,7 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
     {
         spawnAndCheckReport(1);
 
-        for (uint16_t index = 1; index <= p.population; ++index) {
+        for (uint16_t index = 1; index <= params.population; ++index) {
             const auto &genome = people[index].genome;
             REQUIRE(genome);
             CHECK(genome != parentGenome);
@@ -202,16 +219,16 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
 
         spawnAndCheckReport(0);
 
-        for (uint16_t index = 1; index <= p.population; ++index) {
+        for (uint16_t index = 1; index <= params.population; ++index) {
             REQUIRE(people[index].genome);
-            CHECK(people[index].genome->size() == p.genomeInitialLengthMin);
+            CHECK(people[index].genome->size() == params.genomeInitialLengthMin);
         }
     }
 
     CHECK(signals.getMagnitude(0, survivorLoc) == 0);
     CHECK(signals.getMagnitude(1, survivorLoc) == 0);
     CHECK(grid.isBarrierAt(Coord{6, 2}));
-    for (uint16_t index = 1; index <= p.population; ++index) {
+    for (uint16_t index = 1; index <= params.population; ++index) {
         const Individual &individual = people[index];
         CHECK(individual.alive);
         CHECK(individual.age == 0);
@@ -221,8 +238,43 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
     }
 }
 
-TEST_CASE("Spawn headings use the builder's seeded generator", "[IndividualBuilder]")
+TEST_CASE("Simulation instances keep their worlds and random streams separate", "[Generation]")
 {
+    GenerationFixture first;
+    first.resetWorld();
+    GenerationFixture second;
+    second.resetWorld();
+
+    auto parent = std::make_shared<Genome>();
+    parent->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
+    const Coord secondLocation{1, 1};
+    second.people[1].initialize(1, secondLocation, parent, Dir{Compass::N}, 7, 4);
+    second.people[1].age = 17;
+    REQUIRE(second.grid.set(secondLocation, 1));
+    second.signals.increment(0, secondLocation);
+
+    auto &secondGenerator = SimulationGenerationTestAccess::generator(second.simulation);
+    auto expectedGenerator = secondGenerator;
+    SimulationGenerationTestAccess::initializeNewGeneration(first.simulation, {parent});
+
+    CHECK(first.grid.isBarrierAt(Coord{6, 2}));
+    CHECK(first.signals.getMagnitude(0, secondLocation) == 0);
+    CHECK(first.people[1].alive);
+    CHECK(first.people[1].genome != parent);
+    CHECK(first.params.logDir != second.params.logDir);
+
+    CHECK_FALSE(second.grid.isBarrierAt(Coord{6, 2}));
+    CHECK(second.grid.at(secondLocation) == 1);
+    CHECK(second.signals.getMagnitude(0, secondLocation) == 3);
+    CHECK(second.people[1].loc == secondLocation);
+    CHECK(second.people[1].age == 17);
+    CHECK(second.people[1].genome == parent);
+    CHECK(secondGenerator() == expectedGenerator());
+}
+
+TEST_CASE_METHOD(GenerationFixture, "Spawn headings use the builder's seeded generator", "[IndividualBuilder]")
+{
+    resetWorld();
     Grid firstGrid;
     firstGrid.init(0, 5, 3);
     Grid secondGrid;
@@ -237,8 +289,8 @@ TEST_CASE("Spawn headings use the builder's seeded generator", "[IndividualBuild
     IndividualBuilder firstBuilder{firstGenerator, firstGrid, firstGenomeBuilder, 7, 8};
     IndividualBuilder secondBuilder{secondGenerator, secondGrid, secondGenomeBuilder, 7, 8};
 
-    randomUint.initialize(true, 54321);
-    auto expectedGlobal = randomUint;
+    auto &simulationGenerator = SimulationGenerationTestAccess::generator(simulation);
+    auto expectedGenerator = simulationGenerator;
 
     Individual first;
     Individual second;
@@ -247,7 +299,7 @@ TEST_CASE("Spawn headings use the builder's seeded generator", "[IndividualBuild
 
     CHECK(first.lastMoveDir != Compass::CENTER);
     CHECK(second.lastMoveDir == first.lastMoveDir);
-    CHECK(randomUint() == expectedGlobal());
+    CHECK(simulationGenerator() == expectedGenerator());
 
     auto parent = std::make_shared<Genome>();
     parent->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
@@ -258,7 +310,7 @@ TEST_CASE("Spawn headings use the builder's seeded generator", "[IndividualBuild
 
     CHECK(first.lastMoveDir != Compass::CENTER);
     CHECK(second.lastMoveDir == first.lastMoveDir);
-    CHECK(randomUint() == expectedGlobal());
+    CHECK(simulationGenerator() == expectedGenerator());
 }
 
 } // namespace BS

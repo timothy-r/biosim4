@@ -99,7 +99,7 @@ namespace BS {
             std::vector<Coord> barrierCenters;
     };
 
-    extern void unitTestGridVisitNeighborhood();
+    extern void unitTestGridVisitNeighborhood(const Grid &grid);
 
 } // end namespace BS
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include "../../common/include/coord.h"
@@ -18,9 +19,9 @@ struct IndividualSensorContext {
     float signalSensorRadius;
     unsigned shortProbeBarrierDistance;
     unsigned maxSignalMagnitude;
-    unsigned (*signalMagnitude)(unsigned layer, Coord);
-    float (*genomeSimilarityAt)(const std::shared_ptr<Genome> &, Coord);
-    unsigned (*randomValue)();
+    std::function<unsigned(unsigned layer, Coord)> signalMagnitude;
+    std::function<float(const std::shared_ptr<Genome> &, Coord)> genomeSimilarityAt;
+    std::function<unsigned()> randomValue;
     void (*reportInvalidReading)(Sensor, float);
     float getPopulationDensityAlongAxis(Coord loc, Dir dir) const;
     float getSignalDensity(unsigned layerNum, Coord loc) const;

@@ -7,12 +7,21 @@
 #include <atomic>
 #include <mutex>
 #include <condition_variable>
-#include <thread>
-#include "domain/include/individual.h"
-#include "params.h"
-#include "domain/include/people.h"
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "common/include/coord.h"
+
+namespace cimg_library {
+template<typename T> struct CImgList;
+}
 
 namespace BS {
+
+class Grid;
+class People;
+struct Params;
 
 // This holds all data needed to construct one image frame. The data is
 // cached in this structure so that the image writer can work on it in
@@ -29,7 +38,8 @@ struct ImageFrameData {
 
 
 struct ImageWriter {
-    ImageWriter();
+    ImageWriter(const Grid &grid, const People &people, const Params &params);
+    ~ImageWriter();
     void startNewGeneration();
     bool saveVideoFrame(unsigned simStep, unsigned generation);
     bool saveVideoFrameSync(unsigned simStep, unsigned generation);
@@ -38,6 +48,13 @@ struct ImageWriter {
     void saveFrameThread(); // runs in a thread
     std::atomic<unsigned> droppedFrameCount;
 private:
+    void saveOneFrameImmed(const ImageFrameData &data);
+
+    const Grid &grid;
+    const People &people;
+    const Params &params;
+    std::unique_ptr<cimg_library::CImgList<uint8_t>> imageList;
+
     std::atomic<bool> busy;
     std::mutex mutex_;
     std::condition_variable condVar;

@@ -1,11 +1,11 @@
 // unitTestGridVisitNeighborhood
 
 #include <iostream>
-#include "simulation.h"
+#include "common/include/grid.h"
 
 namespace BS {
 
-void unitTestGridVisitNeighborhood()
+void unitTestGridVisitNeighborhood(const Grid &grid)
 {
     // prints each coord:
     auto printLoc = [&](Coord loc){ std::cout << loc.x << ", " << loc.y << std::endl; };

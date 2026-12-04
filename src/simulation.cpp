@@ -25,18 +25,16 @@
 
 namespace BS {
 
-RandomUintGenerator randomUint;
+void Simulation::initializeWorld()
+{
+    generators.resize(params.numThreads);
+    generators.front().initialize(params.deterministic, params.RNGSeed);
 
-Grid grid;        // The 2D world where the creatures live
-Signals signals{grid};  // A 2D array of pheromones that overlay the world grid
-People people{grid};      // The container of all the individuals in the population
-
-// The paramManager maintains a private copy of the parameter values, and a copy
-// is available read-only through global variable p. Although this is not
-// foolproof, you should be able to modify the config file during a simulation
-// run and modify many of the parameters. See params.cpp and params.h for more info.
-ParamManager paramManager;
-const Params &p { paramManager.getParamRef() }; // read-only params
+    grid.init(params.signalLayers, params.sizeX, params.sizeY);
+    signals.init(params.signalLayers);
+    people.init(params.population);
+    imageWriter.startNewGeneration();
+}
 
 
 /**********************************************************************************************
@@ -61,32 +59,32 @@ The other important variables are:
 
     simStep - the current age of our agent, reset to 0 at the start of each generation.
          For many simulation scenarios, this matches our indiv.age member.
-    randomUint - global random number generator, a private instance is given to each thread
+    generator - the random number generator for the current worker
 **********************************************************************************************/
-void Simulation::stepIndividual(Individual &indiv, unsigned simStep)
+void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintGenerator &generator)
 {
     ++indiv.age; // for this implementation, tracks simStep
     const IndividualSensorContext sensorContext{
-        grid, p.stepsPerGeneration, p.populationSensorRadius,
-        p.signalSensorRadius, p.shortProbeBarrierDistance, SIGNAL_MAX,
-        [](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
-        [](const std::shared_ptr<Genome> &genome, Coord loc) {
+        grid, params.stepsPerGeneration, params.populationSensorRadius,
+        static_cast<float>(params.signalSensorRadius), params.shortProbeBarrierDistance, SIGNAL_MAX,
+        [this](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
+        [this](const std::shared_ptr<Genome> &genome, Coord loc) {
             if (grid.isInBounds(loc) && grid.isOccupiedAt(loc)) {
                 const Individual &neighbor = people.getIndividual(loc);
                 if (neighbor.alive) {
-                    return genome->similarity(neighbor.genome, p.genomeComparisonMethod);
+                    return genome->similarity(neighbor.genome, params.genomeComparisonMethod);
                 }
             }
             return 0.0f;
         },
-        []() -> unsigned { return randomUint(); },
+        [&generator]() -> unsigned { return generator(); },
         [](Sensor sensor, float value) {
             std::cout << "sensorVal=" << static_cast<int>(value) << " for " << sensorName(sensor) << std::endl;
         },
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
-    executeActions(indiv, actionLevels, grid, people, signals, randomUint,
-                   p.responsivenessCurveKFactor, p.killEnable);
+    executeActions(indiv, actionLevels, grid, people, signals, generator,
+                   params.responsivenessCurveKFactor, params.killEnable);
 }
 
 
@@ -101,25 +99,25 @@ mode to take care of several things:
 4. We then drain the deferred movement queue.
 5. We fade the signal layer(s) (pheromones).
 6. We save the resulting world condition as a single image frame (if
-   p.saveVideo is true).
+   params.saveVideo is true).
 */
 
-void Simulation::endOfStep(unsigned simStep, unsigned generation)
+void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
 {
-    if (p.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
+    if (params.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
         // During the first half of the generation, the west wall is radioactive,
         // where X == 0. In the last half of the generation, the east wall is
         // radioactive, where X = the area width - 1. There's an exponential
         // falloff of the danger, falling off to zero at the arena half line.
-        int16_t radioactiveX = (simStep < p.stepsPerGeneration / 2) ? 0 : p.sizeX - 1;
+        int16_t radioactiveX = (simStep < params.stepsPerGeneration / 2) ? 0 : params.sizeX - 1;
 
-        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
             if (indiv.alive) {
                 int16_t distanceFromRadioactiveWall = std::abs(indiv.loc.x - radioactiveX);
-                if (distanceFromRadioactiveWall < p.sizeX / 2) {
+                if (distanceFromRadioactiveWall < params.sizeX / 2) {
                     float chanceOfDeath = 1.0 / distanceFromRadioactiveWall;
-                    if (randomUint() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
+                    if (generator() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
                         people.queueForDeath(indiv);
                     }
                 }
@@ -129,11 +127,11 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation)
 
     // If the individual is touching any wall, we set its challengeFlag to true.
     // At the end of the generation, all those with the flag true will reproduce.
-    if (p.challenge == CHALLENGE_TOUCH_ANY_WALL) {
-        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+    if (params.challenge == CHALLENGE_TOUCH_ANY_WALL) {
+        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
-            if (indiv.loc.x == 0 || indiv.loc.x == p.sizeX - 1
-             || indiv.loc.y == 0 || indiv.loc.y == p.sizeY - 1) {
+            if (indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
+             || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1) {
                 indiv.challengeBits = true;
             }
         }
@@ -142,9 +140,9 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation)
     // If this challenge is enabled, the individual gets a bit set in their challengeBits
     // member if they are within a specified radius of a barrier center. They have to
     // visit the barriers in sequential order.
-    if (p.challenge == CHALLENGE_LOCATION_SEQUENCE) {
+    if (params.challenge == CHALLENGE_LOCATION_SEQUENCE) {
         float radius = 9.0;
-        for (uint16_t index = 1; index <= p.population; ++index) { // index 0 is reserved
+        for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
             for (unsigned n = 0; n < grid.getBarrierCenters().size(); ++n) {
                 unsigned bit = 1 << n;
@@ -163,11 +161,11 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation)
     signals.fade(0); // takes layerNum  todo!!!
 
     // saveVideoFrameSync() is the synchronous version of saveVideFrame()
-    if (p.saveVideo &&
-                ((generation % p.videoStride) == 0
-                 || generation <= p.videoSaveFirstFrames
-                 || (generation >= p.parameterChangeGenerationNumber
-                     && generation <= p.parameterChangeGenerationNumber + p.videoSaveFirstFrames))) {
+    if (params.saveVideo &&
+                ((generation % params.videoStride) == 0
+                 || generation <= params.videoSaveFirstFrames
+                 || (generation >= params.parameterChangeGenerationNumber
+                     && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
         if (!imageWriter.saveVideoFrameSync(simStep, generation)) {
             std::cout << "imageWriter busy" << std::endl;
         }
@@ -177,16 +175,16 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation)
 
 void Simulation::endOfGeneration(unsigned generation)
 {
-    if (p.saveVideo &&
-                ((generation % p.videoStride) == 0
-                 || generation <= p.videoSaveFirstFrames
-                 || (generation >= p.parameterChangeGenerationNumber
-                     && generation <= p.parameterChangeGenerationNumber + p.videoSaveFirstFrames))) {
+    if (params.saveVideo &&
+                ((generation % params.videoStride) == 0
+                 || generation <= params.videoSaveFirstFrames
+                 || (generation >= params.parameterChangeGenerationNumber
+                     && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
         imageWriter.saveGenerationVideo(generation);
     }
 
-    if (p.updateGraphLog && (generation == 1 || ((generation % p.updateGraphLogStride) == 0))) {
-        [[maybe_unused]] const int status = std::system(p.graphLogUpdateCommand.c_str());
+    if (params.updateGraphLog && (generation == 1 || ((generation % params.updateGraphLogStride) == 0))) {
+        [[maybe_unused]] const int status = std::system(params.graphLogUpdateCommand.c_str());
     }
 }
 
@@ -194,35 +192,35 @@ void Simulation::endOfGeneration(unsigned generation)
 // Requires that the grid, signals, and people containers have been allocated.
 // This will erase the grid and signal layers, then create a new population in
 // the people container at random locations with random genomes.
-void Simulation::initializeRandomPopulation()
+void Simulation::initializeRandomPopulation(RandomUintGenerator &generator)
 {
     // The grid has already been allocated, just clear and reuse it
     grid.zeroFill();
 
     // use a GridBuilder to create the barriers
-    auto barrierType = GridBuilder::barrierType(p.barrierType);
+    auto barrierType = GridBuilder::barrierType(params.barrierType);
 
-    GridBuilder gridBuilder = GridBuilder(randomUint);
+    GridBuilder gridBuilder = GridBuilder(generator);
     gridBuilder.createBarrier(grid, barrierType);
 
-    // grid.createBarrier(p.barrierType);
+    // grid.createBarrier(params.barrierType);
 
     // The signal layers have already been allocated, so just reuse them
     signals.zeroFill();
 
     GenomeBuilder genomeBuilder = GenomeBuilder(
-        randomUint, p.genomeInitialLengthMin, p.genomeInitialLengthMax, p.genomeMaxLength,
-        p.pointMutationRate, p.geneInsertionDeletionRate, p.deletionRatio,
-        p.sexualReproduction, p.chooseParentsByFitness
+        generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
+        params.pointMutationRate, params.geneInsertionDeletionRate, params.deletionRatio,
+        params.sexualReproduction, params.chooseParentsByFitness
     );
 
     IndividualBuilder individualBuilder = IndividualBuilder(
-        randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
+        generator, grid, genomeBuilder, params.longProbeDistance, params.maxNumberNeurons
     );
 
     // Spawn the population. The people container has already been allocated,
     // just clear and reuse it
-    for (uint16_t index = 1; index <= p.population; ++index) {
+    for (uint16_t index = 1; index <= params.population; ++index) {
 
         individualBuilder.initIndividual(people[index], index);
 
@@ -230,7 +228,7 @@ void Simulation::initializeRandomPopulation()
         //     index,
         //     findEmptyLocation(grid),
         //     genomeBuilder.makeRandomGenome(),
-        //     DirFactory::random8(randomUint));
+        //     DirFactory::random8(generator));
     }
 }
 
@@ -240,8 +238,8 @@ void Simulation::initializeRandomPopulation()
 //     uint16_t size_y = grid.sizeY();
 
 //     while (true) {
-//         loc.x = randomUint(0, size_x - 1);
-//         loc.y = randomUint(0, size_y - 1);
+//         loc.x = generator(0, size_x - 1);
+//         loc.y = generator(0, size_y - 1);
 //         if (grid.isEmptyAt(loc)) {
 //             break;
 //         }
@@ -254,7 +252,8 @@ void Simulation::initializeRandomPopulation()
 // people containers have been allocated. This will erase the grid and signal
 // layers, then create a new population in the people container with random
 // locations and genomes derived from the container of parent genomes.
-void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes)
+void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes,
+                                         RandomUintGenerator &generator)
 {
     // extern Genome generateChildGenome(const std::vector<Genome> &parentGenomes);
 
@@ -262,26 +261,26 @@ void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genom
     // clear them if needed and reuse the elements
     grid.zeroFill();
 
-    auto barrierType = GridBuilder::barrierType(p.barrierType);
+    auto barrierType = GridBuilder::barrierType(params.barrierType);
 
-    GridBuilder gridBuilder = GridBuilder(randomUint);
+    GridBuilder gridBuilder = GridBuilder(generator);
     gridBuilder.createBarrier(grid, barrierType);
 
-    // grid.createBarrier(p.barrierType);
+    // grid.createBarrier(params.barrierType);
     signals.zeroFill();
 
     GenomeBuilder genomeBuilder = GenomeBuilder(
-        randomUint, p.genomeInitialLengthMin, p.genomeInitialLengthMax, p.genomeMaxLength,
-        p.pointMutationRate, p.geneInsertionDeletionRate, p.deletionRatio,
-        p.sexualReproduction, p.chooseParentsByFitness
+        generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
+        params.pointMutationRate, params.geneInsertionDeletionRate, params.deletionRatio,
+        params.sexualReproduction, params.chooseParentsByFitness
     );
 
     IndividualBuilder individualBuilder = IndividualBuilder(
-        randomUint, grid, genomeBuilder, p.longProbeDistance, p.maxNumberNeurons
+        generator, grid, genomeBuilder, params.longProbeDistance, params.maxNumberNeurons
     );
 
     // Spawn the population. This overwrites all the elements of people[]
-    for (uint16_t index = 1; index <= p.population; ++index) {
+    for (uint16_t index = 1; index <= params.population; ++index) {
 
         individualBuilder.reinitIndividual(people[index], index, parentGenomes);
 
@@ -289,14 +288,14 @@ void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genom
         //     index,
         //     findEmptyLocation(grid),
         //     genomeBuilder.generateChildGenome(parentGenomes),
-        //     DirFactory::random8(randomUint)
+        //     DirFactory::random8(generator)
         // );
     }
 }
 
 
 // Returns true and a score 0.0..1.0 if passed, false if failed
-std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &indiv, unsigned challenge)
+std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &indiv, unsigned challenge) const
 {
     if (!indiv.alive) {
         return { false, 0.0 };
@@ -308,8 +307,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // safeCenter and radius
     case CHALLENGE_CIRCLE:
         {
-            Coord safeCenter { (int16_t)(p.sizeX / 4.0), (int16_t)(p.sizeY / 4.0) };
-            float radius = p.sizeX / 4.0;
+            Coord safeCenter { (int16_t)(params.sizeX / 4.0), (int16_t)(params.sizeY / 4.0) };
+            float radius = params.sizeX / 4.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -320,19 +319,19 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
 
     // Survivors are all those on the right side of the arena
     case CHALLENGE_RIGHT_HALF:
-        return indiv.loc.x > p.sizeX / 2 ?
+        return indiv.loc.x > params.sizeX / 2 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
     // Survivors are all those on the right quarter of the arena
     case CHALLENGE_RIGHT_QUARTER:
-        return indiv.loc.x > p.sizeX / 2 + p.sizeX / 4 ?
+        return indiv.loc.x > params.sizeX / 2 + params.sizeX / 4 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
     // Survivors are all those on the left eighth of the arena
     case CHALLENGE_LEFT_EIGHTH:
-        return indiv.loc.x < p.sizeX / 8 ?
+        return indiv.loc.x < params.sizeX / 8 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
@@ -365,8 +364,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // is linearly weighted by distance from the center.
     case CHALLENGE_CENTER_WEIGHTED:
         {
-            Coord safeCenter { (int16_t)(p.sizeX / 2.0), (int16_t)(p.sizeY / 2.0) };
-            float radius = p.sizeX / 3.0;
+            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
+            float radius = params.sizeX / 3.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -378,8 +377,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those within the specified radius of the center
     case CHALLENGE_CENTER_UNWEIGHTED:
         {
-            Coord safeCenter { (int16_t)(p.sizeX / 2.0), (int16_t)(p.sizeY / 2.0) };
-            float radius = p.sizeX / 3.0;
+            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
+            float radius = params.sizeX / 3.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -393,8 +392,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // The score is not weighted by distance from the center.
     case CHALLENGE_CENTER_SPARSE:
         {
-            Coord safeCenter { (int16_t)(p.sizeX / 2.0), (int16_t)(p.sizeY / 2.0) };
-            float outerRadius = p.sizeX / 4.0;
+            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
+            float outerRadius = params.sizeX / 4.0;
             float innerRadius = 1.5;
             unsigned minNeighbors = 5;  // includes self
             unsigned maxNeighbors = 8;
@@ -419,22 +418,22 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Assumes square arena.
     case CHALLENGE_CORNER:
         {
-            assert(p.sizeX == p.sizeY);
-            float radius = p.sizeX / 8.0;
+            assert(params.sizeX == params.sizeY);
+            float radius = params.sizeX / 8.0;
 
             float distance = (Coord(0, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(0, p.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(0, params.sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(p.sizeX - 1, 0) - indiv.loc).length();
+            distance = (Coord(params.sizeX - 1, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(p.sizeX - 1, p.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(params.sizeX - 1, params.sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
@@ -445,22 +444,22 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // is linearly weighted by distance from the corner point.
     case CHALLENGE_CORNER_WEIGHTED:
         {
-            assert(p.sizeX == p.sizeY);
-            float radius = p.sizeX / 4.0;
+            assert(params.sizeX == params.sizeY);
+            float radius = params.sizeX / 4.0;
 
             float distance = (Coord(0, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(0, p.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(0, params.sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(p.sizeX - 1, 0) - indiv.loc).length();
+            distance = (Coord(params.sizeX - 1, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(p.sizeX - 1, p.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(params.sizeX - 1, params.sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
@@ -476,8 +475,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those touching any wall at the end of the generation
     case CHALLENGE_AGAINST_ANY_WALL:
         {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == p.sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == p.sizeY - 1;
+            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
+                       || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1;
 
             if (onEdge) {
                 return { true, 1.0 };
@@ -502,14 +501,14 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // they migrated from their birth location.
     case CHALLENGE_MIGRATE_DISTANCE:
         {
-            //unsigned requiredDistance = p.sizeX / 2.0;
-            float distance = indiv.distanceMoved() / (float)(std::max(p.sizeX, p.sizeY));
+            //unsigned requiredDistance = params.sizeX / 2.0;
+            float distance = indiv.distanceMoved() / (float)(std::max(params.sizeX, params.sizeY));
             return { true, distance };
         }
 
     // Survivors are all those on the left or right eighths of the arena
     case CHALLENGE_EAST_WEST_EIGHTHS:
-        return indiv.loc.x < p.sizeX / 8 || indiv.loc.x >= (p.sizeX - p.sizeX / 8)?
+        return indiv.loc.x < params.sizeX / 8 || indiv.loc.x >= (params.sizeX - params.sizeX / 8)?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
@@ -518,8 +517,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
         {
             float radius;
             //radius = 20.0;
-            radius = p.sizeX / 2;
-            //radius = p.sizeX / 4;
+            radius = params.sizeX / 2;
+            //radius = params.sizeX / 4;
 
             const std::vector<Coord> barrierCenters = grid.getBarrierCenters();
             float minDistance = 1e8;
@@ -539,8 +538,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those not touching a border and with exactly one neighbor which has no other neighbor
     case CHALLENGE_PAIRS:
         {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == p.sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == p.sizeY - 1;
+            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
+                       || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1;
 
             if (onEdge) {
                 return { false, 0.0 };
@@ -599,11 +598,11 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are all those within the specified radius of the NE corner
     case CHALLENGE_ALTRUISM_SACRIFICE:
         {
-            //float radius = p.sizeX / 3.0; // in 128^2 world, holds 1429 agents
-            float radius = p.sizeX / 4.0; // in 128^2 world, holds 804 agents
-            //float radius = p.sizeX / 5.0; // in 128^2 world, holds 514 agents
+            //float radius = params.sizeX / 3.0; // in 128^2 world, holds 1429 agents
+            float radius = params.sizeX / 4.0; // in 128^2 world, holds 804 agents
+            //float radius = params.sizeX / 5.0; // in 128^2 world, holds 514 agents
 
-            float distance = (Coord(p.sizeX - p.sizeX / 4, p.sizeY - p.sizeY / 4) - indiv.loc).length();
+            float distance = (Coord(params.sizeX - params.sizeX / 4, params.sizeY - params.sizeY / 4) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             } else {
@@ -615,8 +614,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // safeCenter and radius
     case CHALLENGE_ALTRUISM:
         {
-            Coord safeCenter { (int16_t)(p.sizeX / 4.0), (int16_t)(p.sizeY / 4.0) };
-            float radius = p.sizeX / 4.0; // in a 128^2 world, holds 3216
+            Coord safeCenter { (int16_t)(params.sizeX / 4.0), (int16_t)(params.sizeY / 4.0) };
+            float radius = params.sizeX / 4.0; // in a 128^2 world, holds 3216
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -641,7 +640,7 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
 // nets instead of rebuilding them.
 // Returns number of survivor-reproducers.
 // Must be called in single-thread mode between generations.
-unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount)
+unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator)
 {
     unsigned sacrificedCount = 0; // for the altruism challenge
 
@@ -652,11 +651,11 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     // This container will hold the genomes of the survivors
     std::vector<std::shared_ptr<Genome>> parentGenomes;
 
-    if (p.challenge != CHALLENGE_ALTRUISM) {
+    if (params.challenge != CHALLENGE_ALTRUISM) {
         // First, make a list of all the individuals who will become parents; save
         // their scores for later sorting. Indexes start at 1.
-        for (uint16_t index = 1; index <= p.population; ++index) {
-            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], p.challenge);
+        for (uint16_t index = 1; index <= params.population; ++index) {
+            std::pair<bool, float> passed = passedSurvivalCriterion(people[index], params.challenge);
             // Save the parent genome if it results in valid neural connections
             // ToDo: if the parents no longer need their genome record, we could
             // possibly do a move here instead of copy, although it's doubtful that
@@ -674,7 +673,7 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
         bool considerKinship = true;
         std::vector<uint16_t> sacrificesIndexes; // those who gave their lives for the greater good
 
-        for (uint16_t index = 1; index <= p.population; ++index) {
+        for (uint16_t index = 1; index <= params.population; ++index) {
             // This the test for the spawning area:
             std::pair<bool, float> passed = passedSurvivalCriterion(people[index], CHALLENGE_ALTRUISM);
             if (passed.first && !people[index].nnet.connections.empty()) {
@@ -704,12 +703,12 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
                 for (unsigned passes = 0; passes < altruismFactor; ++passes) {
                     for (uint16_t sacrificedIndex : sacrificesIndexes) {
                         // randomize the next loop so we don't keep using the first one repeatedly
-                        unsigned startIndex = randomUint(0, parents.size() - 1);
+                        unsigned startIndex = generator(0, parents.size() - 1);
                         for (unsigned count = 0; count < parents.size(); ++count) {
                             const std::pair<uint16_t, float> &possibleParent = parents[(startIndex + count) % parents.size()];
                             const std::shared_ptr<Genome> g1 = people[sacrificedIndex].genome;
                             const std::shared_ptr<Genome> g2 = people[possibleParent.first].genome;
-                            float similarity = g1->similarity(g2, p.genomeComparisonMethod);
+                            float similarity = g1->similarity(g2, params.genomeComparisonMethod);
                             if (similarity >= threshold) {
                                 survivingKin.push_back(possibleParent);
                                 // mark this one so we don't use it again?
@@ -747,17 +746,17 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     }
 
     std::cout << "Gen " << generation << ", " << parentGenomes.size() << " survivors" << std::endl;
-    appendEpochLog(generation, parentGenomes.size(), murderCount);
+    appendEpochLog(generation, parentGenomes.size(), murderCount, people, params, generator);
 
     // Now we have a container of zero or more parents' genomes
 
     if (!parentGenomes.empty()) {
         // Spawn a new generation
-        initializeNewGeneration(parentGenomes);
+        initializeNewGeneration(parentGenomes, generator);
     } else {
         // Special case: there are no surviving parents: start the simulation over
         // from scratch with randomly-generated genomes
-        initializeRandomPopulation();
+        initializeRandomPopulation(generator);
     }
 
     return parentGenomes.size();
@@ -786,7 +785,7 @@ The main simulator-wide data structures are:
 The important simulator-wide variables are:
     generation - starts at 0, then increments every time the agents die and reproduce.
     simStep - reset to 0 at the start of each generation; fixed number per generation.
-    randomUint - global random number generator
+    generators - an independent random number generator for each worker
 
 The threads are:
     main thread - simulator
@@ -798,51 +797,44 @@ void Simulation::run(int argc, char **argv)
 {
     printSensorsActions(); // show the agents' capabilities
 
-    // Simulator parameters are available read-only through the global
-    // variable p after paramManager is initialized.
-    // Todo: remove the hardcoded parameter filename.
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
     paramManager.checkParameters(); // check and report any problems
 
-    randomUint.initialize(p.deterministic, p.RNGSeed); // seed the RNG for main-thread use
-
-    // Allocate container space. Once allocated, these container elements
-    // will be reused in each new generation.
-    grid.init(p.signalLayers, p.sizeX, p.sizeY); // the land on which the people live
-    signals.init(p.signalLayers);  // where the pheromones waft
-    people.init(p.population); // the people themselves
+    initializeWorld();
 
     // If imageWriter is to be run in its own thread, start it here:
     //std::thread t(&ImageWriter::saveFrameThread, &imageWriter);
 
     // Unit tests:
     //unitTestConnectNeuralNetWiringFromGenome();
-    //unitTestGridVisitNeighborhood();
+    //unitTestGridVisitNeighborhood(grid);
 
     unsigned generation = 0;
-    initializeRandomPopulation();
+    initializeRandomPopulation(generators.front());
     runMode = RunMode::RUN;
     unsigned murderCount;
 
     // Inside the parallel region, be sure that shared data is not modified. Do the
     // modifications in the single-thread regions.
-    #pragma omp parallel num_threads(p.numThreads) default(shared)
+    #pragma omp parallel num_threads(params.numThreads) default(shared)
     {
-        randomUint.initialize(p.deterministic, p.RNGSeed, omp_get_thread_num());
+        const unsigned thread = omp_get_thread_num();
+        auto &generator = generators[thread];
+        generator.initialize(params.deterministic, params.RNGSeed, thread);
 
-        while (runMode == RunMode::RUN && generation < p.maxGenerations) { // generation loop
+        while (runMode == RunMode::RUN && generation < params.maxGenerations) { // generation loop
             #pragma omp single
             murderCount = 0; // for reporting purposes
 
-            for (unsigned simStep = 0; simStep < p.stepsPerGeneration; ++simStep) {
+            for (unsigned simStep = 0; simStep < params.stepsPerGeneration; ++simStep) {
 
                 // multithreaded loop: index 0 is reserved, start at 1
                 #pragma omp for schedule(auto)
-                for (unsigned indivIndex = 1; indivIndex <= p.population; ++indivIndex) {
+                for (unsigned indivIndex = 1; indivIndex <= params.population; ++indivIndex) {
                     if (people[indivIndex].alive) {
-                        stepIndividual(people[indivIndex], simStep);
+                        stepIndividual(people[indivIndex], simStep, generator);
                     }
                 }
 
@@ -851,7 +843,7 @@ void Simulation::run(int argc, char **argv)
                 #pragma omp single
                 {
                     murderCount += people.deathQueueSize();
-                    endOfStep(simStep, generation);
+                    endOfStep(simStep, generation, generator);
                 }
             }
 
@@ -859,9 +851,9 @@ void Simulation::run(int argc, char **argv)
             {
                 endOfGeneration(generation);
                 paramManager.updateFromConfigFile(generation + 1);
-                unsigned numberSurvivors = spawnNewGeneration(generation, murderCount);
-                if (numberSurvivors > 0 && (generation % p.genomeAnalysisStride == 0)) {
-                    displaySampleGenomes(p.displaySampleGenomes);
+                unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
+                if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
+                    displaySampleGenomes(people, params.population, params.displaySampleGenomes);
                 }
                 if (numberSurvivors == 0) {
                     generation = 0;  // start over
@@ -871,7 +863,7 @@ void Simulation::run(int argc, char **argv)
             }
         }
     }
-    displaySampleGenomes(3); // final report, for debugging
+    displaySampleGenomes(people, params.population, 3); // final report, for debugging
 
     std::cout << "Simulator exit." << std::endl;
 

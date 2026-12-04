@@ -37,6 +37,8 @@ set(
     ../src/common/src/gridLocationVisitor.cpp 
     
     ../src/random.cpp
+    ../src/peeps.cpp
+    test_peeps.cpp
     
 
     ../src/domain/src/gene.cpp

@@ -87,4 +87,44 @@ namespace BS {
         CHECK(actions[MOVE_RL] == 1.0f / 6.0f);
     }
 
+    TEST_CASE("Directional sensors distinguish ahead, behind, and empty neighborhoods", "[Individual]")
+    {
+        auto genome = std::make_shared<Genome>();
+        genome->add(Gene{SENSOR, POPULATION_FWD, ACTION, MOVE_X, 8192});
+        genome->add(Gene{SENSOR, SIGNAL0_FWD, ACTION, MOVE_Y, 8192});
+
+        Grid grid;
+        grid.init(0, 7, 5);
+        const Coord center{3, 2};
+        const Coord east{4, 2};
+        grid.set(center, 1);
+
+        Individual individual;
+        individual.initialize(1, center, genome, Dir{Compass::E}, 4, 1);
+        IndividualSensorContext context{
+            grid, 100, 1.5f, 1.5f, 4, UINT8_MAX,
+            [](unsigned, Coord) -> unsigned { return 0; },
+            nullptr, nullptr,
+            [](Sensor, float) { FAIL("Invalid sensor reading"); },
+        };
+
+        const auto empty = individual.feedForward(0, context);
+        CHECK(empty[MOVE_X] == 0.5f);
+        CHECK(empty[MOVE_Y] == 0.5f);
+
+        grid.set(east, 2);
+        context.signalMagnitude = [](unsigned layer, Coord loc) -> unsigned {
+            CHECK(layer == 0);
+            return loc == Coord{4, 2} ? UINT8_MAX : 0;
+        };
+        const auto ahead = individual.feedForward(0, context);
+        CHECK(ahead[MOVE_X] > 0.5f);
+        CHECK(ahead[MOVE_Y] > 0.5f);
+
+        individual.lastMoveDir = Compass::W;
+        const auto behind = individual.feedForward(0, context);
+        CHECK(behind[MOVE_X] < 0.5f);
+        CHECK(behind[MOVE_Y] < 0.5f);
+    }
+
 } // namespace BS

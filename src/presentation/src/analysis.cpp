@@ -193,20 +193,6 @@ static void printIGraphEdgeList(const NeuralNet &nnet)
 }
 
 
-static float averageGenomeLength(const People &people, unsigned populationSize, RandomUintGenerator &generator)
-{
-    unsigned count = 100;
-    unsigned numberSamples = 0;
-    unsigned long sum = 0;
-
-    while (count-- > 0) {
-        sum += people[generator(1, populationSize)].genome->size();
-        ++numberSamples;
-    }
-    return static_cast<float>(sum) / numberSamples;
-}
-
-
 // The epoch log contains one line per generation in a format that can be
 // fed to graphlog.gp to produce a chart of the simulation progress.
 // ToDo: remove hardcoded filename.
@@ -226,7 +212,7 @@ void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murd
     if (foutput.is_open()) {
         foutput << generation << " " << numberSurvivors << " "
                 << people.geneticDiversity(comparisonMethod, generator)
-                << " " << averageGenomeLength(people, people.populationSize(), generator) << " " << murderCount << std::endl;
+                << " " << people.averageGenomeLength(generator) << " " << murderCount << std::endl;
     } else {
         assert(false);
     }

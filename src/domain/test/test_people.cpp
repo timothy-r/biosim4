@@ -298,4 +298,35 @@ TEST_CASE("People samples its own genomes with the selected comparison method", 
           == Catch::Approx(2.0 / (8 * sizeof(Gene))));
 }
 
+TEST_CASE("People estimates mean genome length using 100 draws from the stored population",
+          "[People][AverageGenomeLength]")
+{
+    Grid grid;
+    People people{grid};
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    auto expectedGenerator = generator;
+
+    CHECK(people.averageGenomeLength(generator) == 0.0f);
+    CHECK(generator() == expectedGenerator());
+
+    people.init(2);
+    const Gene gene{SENSOR, 0, ACTION, 0, 0};
+    people[1].alive = true;
+    people[1].genome = std::make_shared<Genome>();
+    people[1].genome->add(gene);
+    people[2].alive = false;
+    people[2].genome = std::make_shared<Genome>();
+    people[2].genome->add(gene);
+    people[2].genome->add(gene);
+
+    // The sampled index is also the genome length in this population.
+    unsigned expectedSum = 0;
+    for (unsigned draw = 0; draw < 100; ++draw) {
+        expectedSum += expectedGenerator(1, 2);
+    }
+    CHECK(people.averageGenomeLength(generator) == Catch::Approx(expectedSum / 100.0));
+    CHECK(generator() == expectedGenerator());
+}
+
 } // namespace BS

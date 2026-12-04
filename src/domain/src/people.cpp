@@ -129,6 +129,22 @@ float People::geneticDiversity(GenomeComparisonMethod method, RandomUintGenerato
 }
 
 
+float People::averageGenomeLength(RandomUintGenerator &generator) const
+{
+    const auto population = populationSize();
+    if (population == 0) {
+        return 0.0f;
+    }
+
+    constexpr unsigned sampleCount = 100;
+    unsigned long long sum = 0;
+    for (unsigned sample = 0; sample < sampleCount; ++sample) {
+        sum += individuals[generator(1, population)].genome->size();
+    }
+    return static_cast<float>(sum) / sampleCount;
+}
+
+
 Individual *People::findIndividual(Coord loc)
 {
     return const_cast<Individual *>(std::as_const(*this).findIndividual(loc));

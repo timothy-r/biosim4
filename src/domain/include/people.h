@@ -41,6 +41,9 @@ public:
 
     // Samples adjacent indices from the stored population, including dead individuals.
     float geneticDiversity(GenomeComparisonMethod method, RandomUintGenerator &generator) const;
+    // Estimates the mean from 100 draws with replacement, including dead individuals.
+    // Returns zero for an empty population without drawing from the generator.
+    float averageGenomeLength(RandomUintGenerator &generator) const;
     // Returns the living individual at this location, or nullptr if there is none.
     Individual *findIndividual(Coord loc);
     const Individual *findIndividual(Coord loc) const;

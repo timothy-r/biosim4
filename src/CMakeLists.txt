@@ -4,6 +4,7 @@ FILE(GLOB MyCppheaders ./*.h)
 
 add_subdirectory(common)
 add_subdirectory(domain)
+add_subdirectory(application)
 
 # TODO move the unit test to test build and include in test mechanims of cmake
 #list(REMOVE_ITEM MyCppSources "./unitTestConnectNeuralNetWiringFromGenome.cpp")
@@ -21,10 +22,7 @@ SET(CMAKE_EXE_LINKER_FLAGS  "${CMAKE_EXE_LINKER_FLAGS} ${GCC_COVERAGE_LINK_FLAGS
 set( CMAKE_VERBOSE_MAKEFILE on )
 
 add_executable(biosim4 ${MyCppSources} ${MyCppheaders})
-target_link_libraries( biosim4 PUBLIC ${OpenCV_LIBS} )
-
-# add the common library
-target_link_libraries( biosim4 PUBLIC biosim4_common biosim4_domain)
+target_link_libraries(biosim4 PRIVATE biosim4_application ${OpenCV_LIBS})
 
 install(TARGETS biosim4 DESTINATION bin)
 

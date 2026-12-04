@@ -1,8 +1,10 @@
-#include "simulation.h"
+#include "application/include/simulation.h"
+#include "simulationPresentation.h"
 
 int main(int argc, char **argv)
 {
-    BS::Simulation simulation;
+    BS::SimulationPresentation presentation;
+    BS::Simulation simulation{presentation};
     simulation.run(argc, argv);
 
     return 0;

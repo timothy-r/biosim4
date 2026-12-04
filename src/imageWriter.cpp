@@ -10,7 +10,7 @@
 #include "imageWriter.h"
 #include "common/include/grid.h"
 #include "domain/include/people.h"
-#include "params.h"
+#include "application/include/params.h"
 #define cimg_use_opencv 1
 #define cimg_display 0
 #include "CImg.h"
@@ -89,7 +89,7 @@ ImageWriter::ImageWriter(const Grid &grid, const People &people, const Params &p
 }
 
 
-ImageWriter::~ImageWriter() = default;
+ImageWriter::~ImageWriter() noexcept = default;
 
 
 void ImageWriter::startNewGeneration()

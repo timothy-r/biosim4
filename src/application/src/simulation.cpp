@@ -16,14 +16,18 @@
 #include <utility>
 #include <algorithm>
 #include <omp.h>
-#include "analysis.h"
-#include "common/include/gridBuilder.h"
-#include "domain/include/executeActions.h"
-#include "domain/include/individualBuilder.h"
-#include "domain/include/individualSensorContext.h"
-#include "simulation.h"
+#include "../../common/include/gridBuilder.h"
+#include "../../domain/include/executeActions.h"
+#include "../../domain/include/individualBuilder.h"
+#include "../../domain/include/individualSensorContext.h"
+#include "../include/simulation.h"
+#include "../include/simulationOutput.h"
 
 namespace BS {
+
+Simulation::Simulation(SimulationOutput &output) : output{output}
+{
+}
 
 void Simulation::initializeWorld()
 {
@@ -33,7 +37,7 @@ void Simulation::initializeWorld()
     grid.init(params.signalLayers, params.sizeX, params.sizeY);
     signals.init(params.signalLayers);
     people.init(params.population);
-    imageWriter.startNewGeneration();
+    output.startWorld(grid, people, params);
 }
 
 
@@ -78,9 +82,7 @@ void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintG
             return 0.0f;
         },
         [&generator]() -> unsigned { return generator(); },
-        [](Sensor sensor, float value) {
-            std::cout << "sensorVal=" << static_cast<int>(value) << " for " << sensorName(sensor) << std::endl;
-        },
+        [this](Sensor sensor, float value) { output.reportInvalidSensorReading(sensor, value); },
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
     executeActions(indiv, actionLevels, grid, people, signals, generator,
@@ -166,9 +168,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
                  || generation <= params.videoSaveFirstFrames
                  || (generation >= params.parameterChangeGenerationNumber
                      && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
-        if (!imageWriter.saveVideoFrameSync(simStep, generation)) {
-            std::cout << "imageWriter busy" << std::endl;
-        }
+        output.saveVideoFrame(simStep, generation);
     }
 }
 
@@ -180,11 +180,11 @@ void Simulation::endOfGeneration(unsigned generation)
                  || generation <= params.videoSaveFirstFrames
                  || (generation >= params.parameterChangeGenerationNumber
                      && generation <= params.parameterChangeGenerationNumber + params.videoSaveFirstFrames))) {
-        imageWriter.saveGenerationVideo(generation);
+        output.saveGenerationVideo(generation);
     }
 
     if (params.updateGraphLog && (generation == 1 || ((generation % params.updateGraphLogStride) == 0))) {
-        [[maybe_unused]] const int status = std::system(params.graphLogUpdateCommand.c_str());
+        output.updateGraphLog(params.graphLogUpdateCommand);
     }
 }
 
@@ -746,7 +746,7 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
     }
 
     std::cout << "Gen " << generation << ", " << parentGenomes.size() << " survivors" << std::endl;
-    appendEpochLog(generation, parentGenomes.size(), murderCount, people, params, generator);
+    output.appendEpochLog(generation, parentGenomes.size(), murderCount, people, params, generator);
 
     // Now we have a container of zero or more parents' genomes
 
@@ -790,12 +790,11 @@ The important simulator-wide variables are:
 The threads are:
     main thread - simulator
     stepIndividual() - called by the workers in the simulation loop
-    imageWriter - saves image frames used to make a movie (possibly not threaded
-        due to unresolved bugs when threaded)
+    output - records results and captures video frames
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
-    printSensorsActions(); // show the agents' capabilities
+    output.printSensorsActions(); // show the agents' capabilities
 
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
@@ -803,9 +802,6 @@ void Simulation::run(int argc, char **argv)
     paramManager.checkParameters(); // check and report any problems
 
     initializeWorld();
-
-    // If imageWriter is to be run in its own thread, start it here:
-    //std::thread t(&ImageWriter::saveFrameThread, &imageWriter);
 
     // Unit tests:
     //unitTestConnectNeuralNetWiringFromGenome();
@@ -853,7 +849,7 @@ void Simulation::run(int argc, char **argv)
                 paramManager.updateFromConfigFile(generation + 1);
                 unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
                 if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
-                    displaySampleGenomes(people, params.population, params.displaySampleGenomes);
+                    output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
                 }
                 if (numberSurvivors == 0) {
                     generation = 0;  // start over
@@ -863,13 +859,10 @@ void Simulation::run(int argc, char **argv)
             }
         }
     }
-    displaySampleGenomes(people, params.population, 3); // final report, for debugging
+    output.displaySampleGenomes(people, params.population, 3); // final report, for debugging
 
     std::cout << "Simulator exit." << std::endl;
 
-    // If imageWriter is in its own thread, stop it and wait for it here:
-    //imageWriter.abort();
-    //t.join();
 }
 
 } // end namespace BS

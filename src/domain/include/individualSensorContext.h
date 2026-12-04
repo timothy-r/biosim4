@@ -22,7 +22,7 @@ struct IndividualSensorContext {
     std::function<unsigned(unsigned layer, Coord)> signalMagnitude;
     std::function<float(const std::shared_ptr<Genome> &, Coord)> genomeSimilarityAt;
     std::function<unsigned()> randomValue;
-    void (*reportInvalidReading)(Sensor, float);
+    std::function<void(Sensor, float)> reportInvalidReading;
     float getPopulationDensityAlongAxis(Coord loc, Dir dir) const;
     float getSignalDensity(unsigned layerNum, Coord loc) const;
     float getSignalDensityAlongAxis(unsigned layerNum, Coord loc, Dir dir) const;

@@ -9,7 +9,7 @@
 #include <cctype>
 #include <cstdint>
 #include <map>
-#include "params.h"
+#include "../include/params.h"
 
 // To add a new parameter:
 //    1. Add a member to struct Params in params.h.

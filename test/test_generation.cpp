@@ -1,4 +1,5 @@
-#include "../src/simulation.h"
+#include "../src/application/include/simulation.h"
+#include "../src/simulationPresentation.h"
 #include "../src/common/include/gridBuilder.h"
 #include "../src/domain/include/individualBuilder.h"
 
@@ -95,7 +96,8 @@ public:
         return directory / "epoch-log.txt";
     }
 
-    Simulation simulation;
+    SimulationPresentation presentation;
+    Simulation simulation{presentation};
     Grid &grid = SimulationGenerationTestAccess::grid(simulation);
     People &people = SimulationGenerationTestAccess::people(simulation);
     Signals &signals = SimulationGenerationTestAccess::signals(simulation);

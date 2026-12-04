@@ -79,6 +79,8 @@
 * Apply internal actions in `Individual` and world actions through the domain `executeActions()` function.
 
 # application
+
+`src/application` builds `biosim4_application`. `Simulation` uses `SimulationOutput` to call reporting and video code.
 * classes / code
     * Simulator class
     * `Simulation::endOfStep()`

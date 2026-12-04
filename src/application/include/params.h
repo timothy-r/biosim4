@@ -1,11 +1,11 @@
 #ifndef PARAMS_H_INCLUDED
 #define PARAMS_H_INCLUDED
 
-// Global simulator parameters
+// Simulation settings loaded from the configuration file.
 
 #include <string>
 
-#include "domain/include/genome.h"
+#include "../../domain/include/genome.h"
 
 // To add a new parameter:
 //    1. Add a member to struct Params in params.h.

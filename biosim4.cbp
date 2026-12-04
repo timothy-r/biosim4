@@ -62,8 +62,8 @@
 		<Unit filename="src/domain/include/individual.h" />
 		<Unit filename="src/domain/include/individualSensorContext.h" />
 		<Unit filename="src/main.cpp" />
-		<Unit filename="src/params.cpp" />
-		<Unit filename="src/params.h" />
+		<Unit filename="src/application/src/params.cpp" />
+		<Unit filename="src/application/include/params.h" />
 		<Unit filename="src/domain/src/people.cpp" />
 		<Unit filename="src/domain/include/people.h" />
 		<Unit filename="src/common/src/random.cpp" />
@@ -75,8 +75,11 @@
 		<Unit filename="src/analysis.h" />
 		<Unit filename="src/domain/src/signals.cpp" />
 		<Unit filename="src/domain/include/signals.h" />
-		<Unit filename="src/simulation.cpp" />
-		<Unit filename="src/simulation.h" />
+		<Unit filename="src/application/src/simulation.cpp" />
+		<Unit filename="src/application/include/simulation.h" />
+		<Unit filename="src/application/include/simulationOutput.h" />
+		<Unit filename="src/simulationPresentation.cpp" />
+		<Unit filename="src/simulationPresentation.h" />
 		<Unit filename="src/unitTestBasicTypes.cpp" />
 		<Unit filename="src/unitTestConnectNeuralNetWiringFromGenome.cpp" />
 		<Unit filename="src/unitTestGridVisitNeighborhood.cpp" />

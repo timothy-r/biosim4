@@ -23,40 +23,10 @@ set(
     ../src/common/test/test_gridCircle.cpp
     ../src/common/test/test_random.cpp
     
-    ../src/common/src/polar.cpp
-    ../src/common/src/coord.cpp 
-    ../src/common/src/dir.cpp
-    ../src/common/src/column.cpp
-    ../src/common/src/layer.cpp
-    ../src/common/src/gridCircle.cpp
-    ../src/common/src/gridRectangle.cpp
-    ../src/common/src/grid.cpp
-    ../src/common/src/createGridBarrierVisitor.cpp
-    ../src/common/src/gridShapeFactory.cpp
-    ../src/common/src/gridBuilder.cpp
-    ../src/common/src/gridShape.cpp
-    ../src/common/src/gridLocationVisitor.cpp 
-    
-    ../src/common/src/random.cpp
-    ../src/common/src/dirFactory.cpp
     ../src/analysis.cpp
     ../src/imageWriter.cpp
-    ../src/params.cpp
-    ../src/simulation.cpp
+    ../src/simulationPresentation.cpp
     test_generation.cpp
-    
-
-    ../src/domain/src/gene.cpp
-    ../src/domain/src/connectionList.cpp
-    ../src/domain/src/executeActions.cpp
-    ../src/domain/src/genomeBuilder.cpp
-    ../src/domain/src/genome.cpp
-    ../src/domain/src/individual.cpp
-    ../src/domain/src/individualBuilder.cpp
-    ../src/domain/src/people.cpp
-    ../src/domain/src/signals.cpp
-    ../src/domain/src/individualSensorContext.cpp
-    ../src/domain/src/neuralNet.cpp
 
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
@@ -93,6 +63,6 @@ find_package(OpenCV REQUIRED)
 
 add_executable(${exe_name} ${sources})
 target_include_directories(${exe_name} PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(${exe_name} PRIVATE Catch2::Catch2WithMain ${OpenCV_LIBS})
+target_link_libraries(${exe_name} PRIVATE biosim4_application Catch2::Catch2WithMain ${OpenCV_LIBS})
 
 install(TARGETS ${exe_name} DESTINATION bin)

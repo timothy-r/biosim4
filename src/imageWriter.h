@@ -39,7 +39,7 @@ struct ImageFrameData {
 
 struct ImageWriter {
     ImageWriter(const Grid &grid, const People &people, const Params &params);
-    ~ImageWriter();
+    ~ImageWriter() noexcept;
     void startNewGeneration();
     bool saveVideoFrame(unsigned simStep, unsigned generation);
     bool saveVideoFrameSync(unsigned simStep, unsigned generation);

@@ -4,18 +4,24 @@
 #include <utility>
 #include <vector>
 
-#include "common/include/grid.h"
-#include "common/include/random.h"
-#include "domain/include/individual.h"
-#include "domain/include/people.h"
-#include "domain/include/signals.h"
-#include "imageWriter.h"
+#include "../../common/include/grid.h"
+#include "../../common/include/random.h"
+#include "../../domain/include/individual.h"
+#include "../../domain/include/people.h"
+#include "../../domain/include/signals.h"
 #include "params.h"
 
 namespace BS {
 
+class SimulationOutput;
+
 class Simulation {
 public:
+    // The output object must outlive the simulation.
+    explicit Simulation(SimulationOutput &output);
+    Simulation(const Simulation &) = delete;
+    Simulation &operator=(const Simulation &) = delete;
+
     void run(int argc, char **argv);
 
 private:
@@ -62,7 +68,7 @@ private:
     Signals signals{grid};
     People people{grid};
     std::vector<RandomUintGenerator> generators;
-    ImageWriter imageWriter{grid, people, params};
+    SimulationOutput &output;
 };
 
 } // namespace BS

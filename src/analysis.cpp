@@ -10,7 +10,7 @@
 #include "common/include/random.h"
 #include "domain/include/people.h"
 #include "domain/include/signals.h"
-#include "params.h"
+#include "application/include/params.h"
 namespace BS {
 
 // This converts sensor numbers to descriptive strings.

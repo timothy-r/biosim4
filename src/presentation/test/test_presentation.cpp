@@ -180,6 +180,9 @@ TEST_CASE_METHOD(PresentationFixture, "ImageWriter skips empty generations and d
 TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generation video and clears its frames",
                  "[Presentation][SimulationPresentation][ImageWriter][Video]")
 {
+    // Configuration can differ from the size of the grid being rendered.
+    params.sizeX = 4;
+    params.sizeY = 4;
     presentation.startWorld(grid, people, params);
     presentation.saveVideoFrame(0, 7);
     presentation.saveVideoFrame(1, 7);
@@ -194,8 +197,8 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
     for (unsigned index = 0; index < 2; ++index) {
         CAPTURE(index);
         REQUIRE(capture.read(frame));
-        CHECK(frame.cols == params.sizeX * params.displayScale);
-        CHECK(frame.rows == params.sizeY * params.displayScale);
+        CHECK(frame.cols == static_cast<int>(grid.sizeX() * params.displayScale));
+        CHECK(frame.rows == static_cast<int>(grid.sizeY() * params.displayScale));
     }
     CHECK_FALSE(capture.read(frame));
     capture.release();
@@ -260,9 +263,9 @@ TEST_CASE_METHOD(PresentationFixture, "Signal summaries report spread and mean i
     std::string output;
     {
         ConsoleCapture capture;
-        displaySignalUse(signals, params);
+        displaySignalUse(signals, grid);
         signals.increment(0, {0, 0});
-        displaySignalUse(signals, params);
+        displaySignalUse(signals, grid);
         output = capture.text();
     }
 
@@ -271,9 +274,17 @@ TEST_CASE_METHOD(PresentationFixture, "Signal summaries report spread and mean i
     REQUIRE(static_cast<bool>(std::getline(lines, line)));
     CHECK(line == "Signal spread 0%, average 0");
     REQUIRE(static_cast<bool>(std::getline(lines, line)));
-    CHECK(line.find("Signal spread ") == 0);
-    CHECK(line != "Signal spread 0%, average 0");
-    CHECK(line.find("%, average ") != std::string::npos);
+    std::istringstream summary(line);
+    std::string signalLabel, spreadLabel, meanLabel;
+    std::string separator;
+    double spread, mean;
+    REQUIRE(static_cast<bool>(summary >> signalLabel >> spreadLabel >> spread >> separator >> meanLabel >> mean));
+    CHECK(signalLabel == "Signal");
+    CHECK(spreadLabel == "spread");
+    CHECK(separator == "%,");
+    CHECK(meanLabel == "average");
+    CHECK(spread == Catch::Approx(4.0 / (grid.sizeX() * grid.sizeY())).epsilon(0.00001));
+    CHECK(mean == Catch::Approx(6.0 / (grid.sizeX() * grid.sizeY())));
 }
 
 TEST_CASE_METHOD(PresentationFixture, "Starting a new presentation world discards the previous pending video",

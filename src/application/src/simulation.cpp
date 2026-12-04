@@ -110,18 +110,21 @@ mode to take care of several things:
 
 void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
 {
+    const auto sizeX = grid.sizeX();
+    const auto sizeY = grid.sizeY();
+
     if (params.challenge == CHALLENGE_RADIOACTIVE_WALLS) {
         // During the first half of the generation, the west wall is radioactive,
         // where X == 0. In the last half of the generation, the east wall is
         // radioactive, where X = the area width - 1. There's an exponential
         // falloff of the danger, falling off to zero at the arena half line.
-        int16_t radioactiveX = (simStep < params.stepsPerGeneration / 2) ? 0 : params.sizeX - 1;
+        int16_t radioactiveX = (simStep < params.stepsPerGeneration / 2) ? 0 : sizeX - 1;
 
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
             if (indiv.alive) {
                 int16_t distanceFromRadioactiveWall = std::abs(indiv.loc.x - radioactiveX);
-                if (distanceFromRadioactiveWall < params.sizeX / 2) {
+                if (distanceFromRadioactiveWall < sizeX / 2) {
                     float chanceOfDeath = 1.0 / distanceFromRadioactiveWall;
                     if (generator() / (float)RANDOM_UINT_MAX < chanceOfDeath) {
                         people.queueForDeath(indiv);
@@ -136,8 +139,8 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGene
     if (params.challenge == CHALLENGE_TOUCH_ANY_WALL) {
         for (uint16_t index = 1; index <= params.population; ++index) { // index 0 is reserved
             Individual &indiv = people[index];
-            if (indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
-             || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1) {
+            if (indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
+             || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1) {
                 indiv.challengeBits = true;
             }
         }
@@ -304,14 +307,17 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
         return { false, 0.0 };
     }
 
+    const auto sizeX = grid.sizeX();
+    const auto sizeY = grid.sizeY();
+
     switch(challenge) {
 
     // Survivors are those inside the circular area defined by
     // safeCenter and radius
     case CHALLENGE_CIRCLE:
         {
-            Coord safeCenter { (int16_t)(params.sizeX / 4.0), (int16_t)(params.sizeY / 4.0) };
-            float radius = params.sizeX / 4.0;
+            Coord safeCenter { (int16_t)(sizeX / 4.0), (int16_t)(sizeY / 4.0) };
+            float radius = sizeX / 4.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -322,19 +328,19 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
 
     // Survivors are all those on the right side of the arena
     case CHALLENGE_RIGHT_HALF:
-        return indiv.loc.x > params.sizeX / 2 ?
+        return indiv.loc.x > sizeX / 2 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
     // Survivors are all those on the right quarter of the arena
     case CHALLENGE_RIGHT_QUARTER:
-        return indiv.loc.x > params.sizeX / 2 + params.sizeX / 4 ?
+        return indiv.loc.x > sizeX / 2 + sizeX / 4 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
     // Survivors are all those on the left eighth of the arena
     case CHALLENGE_LEFT_EIGHTH:
-        return indiv.loc.x < params.sizeX / 8 ?
+        return indiv.loc.x < sizeX / 8 ?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
@@ -363,8 +369,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // is linearly weighted by distance from the center.
     case CHALLENGE_CENTER_WEIGHTED:
         {
-            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
-            float radius = params.sizeX / 3.0;
+            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
+            float radius = sizeX / 3.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -376,8 +382,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those within the specified radius of the center
     case CHALLENGE_CENTER_UNWEIGHTED:
         {
-            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
-            float radius = params.sizeX / 3.0;
+            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
+            float radius = sizeX / 3.0;
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();
@@ -391,8 +397,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // The score is not weighted by distance from the center.
     case CHALLENGE_CENTER_SPARSE:
         {
-            Coord safeCenter { (int16_t)(params.sizeX / 2.0), (int16_t)(params.sizeY / 2.0) };
-            float outerRadius = params.sizeX / 4.0;
+            Coord safeCenter { (int16_t)(sizeX / 2.0), (int16_t)(sizeY / 2.0) };
+            float outerRadius = sizeX / 4.0;
             float innerRadius = 1.5;
             unsigned minNeighbors = 5;  // includes self
             unsigned maxNeighbors = 8;
@@ -417,22 +423,22 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Assumes square arena.
     case CHALLENGE_CORNER:
         {
-            assert(params.sizeX == params.sizeY);
-            float radius = params.sizeX / 8.0;
+            assert(sizeX == sizeY);
+            float radius = sizeX / 8.0;
 
             float distance = (Coord(0, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(0, params.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(0, sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(params.sizeX - 1, 0) - indiv.loc).length();
+            distance = (Coord(sizeX - 1, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
-            distance = (Coord(params.sizeX - 1, params.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(sizeX - 1, sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, 1.0 };
             }
@@ -443,22 +449,22 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // is linearly weighted by distance from the corner point.
     case CHALLENGE_CORNER_WEIGHTED:
         {
-            assert(params.sizeX == params.sizeY);
-            float radius = params.sizeX / 4.0;
+            assert(sizeX == sizeY);
+            float radius = sizeX / 4.0;
 
             float distance = (Coord(0, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(0, params.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(0, sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(params.sizeX - 1, 0) - indiv.loc).length();
+            distance = (Coord(sizeX - 1, 0) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
-            distance = (Coord(params.sizeX - 1, params.sizeY - 1) - indiv.loc).length();
+            distance = (Coord(sizeX - 1, sizeY - 1) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             }
@@ -474,8 +480,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those touching any wall at the end of the generation
     case CHALLENGE_AGAINST_ANY_WALL:
         {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1;
+            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
+                       || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1;
 
             if (onEdge) {
                 return { true, 1.0 };
@@ -500,14 +506,14 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // they migrated from their birth location.
     case CHALLENGE_MIGRATE_DISTANCE:
         {
-            //unsigned requiredDistance = params.sizeX / 2.0;
-            float distance = indiv.distanceMoved() / (float)(std::max(params.sizeX, params.sizeY));
+            //unsigned requiredDistance = sizeX / 2.0;
+            float distance = indiv.distanceMoved() / (float)(std::max(sizeX, sizeY));
             return { true, distance };
         }
 
     // Survivors are all those on the left or right eighths of the arena
     case CHALLENGE_EAST_WEST_EIGHTHS:
-        return indiv.loc.x < params.sizeX / 8 || indiv.loc.x >= (params.sizeX - params.sizeX / 8)?
+        return indiv.loc.x < sizeX / 8 || indiv.loc.x >= (sizeX - sizeX / 8)?
               std::pair<bool, float> { true, 1.0 }
             : std::pair<bool, float> { false, 0.0 };
 
@@ -516,8 +522,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
         {
             float radius;
             //radius = 20.0;
-            radius = params.sizeX / 2;
-            //radius = params.sizeX / 4;
+            radius = sizeX / 2;
+            //radius = sizeX / 4;
 
             const std::vector<Coord> barrierCenters = grid.getBarrierCenters();
             float minDistance = 1e8;
@@ -537,8 +543,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are those not touching a border and with exactly one neighbor which has no other neighbor
     case CHALLENGE_PAIRS:
         {
-            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == params.sizeX - 1
-                       || indiv.loc.y == 0 || indiv.loc.y == params.sizeY - 1;
+            bool onEdge = indiv.loc.x == 0 || indiv.loc.x == sizeX - 1
+                       || indiv.loc.y == 0 || indiv.loc.y == sizeY - 1;
 
             if (onEdge) {
                 return { false, 0.0 };
@@ -597,11 +603,11 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // Survivors are all those within the specified radius of the NE corner
     case CHALLENGE_ALTRUISM_SACRIFICE:
         {
-            //float radius = params.sizeX / 3.0; // in 128^2 world, holds 1429 agents
-            float radius = params.sizeX / 4.0; // in 128^2 world, holds 804 agents
-            //float radius = params.sizeX / 5.0; // in 128^2 world, holds 514 agents
+            //float radius = sizeX / 3.0; // in 128^2 world, holds 1429 agents
+            float radius = sizeX / 4.0; // in 128^2 world, holds 804 agents
+            //float radius = sizeX / 5.0; // in 128^2 world, holds 514 agents
 
-            float distance = (Coord(params.sizeX - params.sizeX / 4, params.sizeY - params.sizeY / 4) - indiv.loc).length();
+            float distance = (Coord(sizeX - sizeX / 4, sizeY - sizeY / 4) - indiv.loc).length();
             if (distance <= radius) {
                 return { true, (radius - distance) / radius };
             } else {
@@ -613,8 +619,8 @@ std::pair<bool, float> Simulation::passedSurvivalCriterion(const Individual &ind
     // safeCenter and radius
     case CHALLENGE_ALTRUISM:
         {
-            Coord safeCenter { (int16_t)(params.sizeX / 4.0), (int16_t)(params.sizeY / 4.0) };
-            float radius = params.sizeX / 4.0; // in a 128^2 world, holds 3216
+            Coord safeCenter { (int16_t)(sizeX / 4.0), (int16_t)(sizeY / 4.0) };
+            float radius = sizeX / 4.0; // in a 128^2 world, holds 3216
 
             Coord offset = safeCenter - indiv.loc;
             float distance = offset.length();

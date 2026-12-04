@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string>
 #include "../include/analysis.h"
+#include "../../common/include/grid.h"
 #include "../../common/include/random.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
@@ -232,17 +233,20 @@ void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murd
 
 
 // Print stats about pheromone usage.
-void displaySignalUse(const Signals &signals, const Params &params)
+void displaySignalUse(const Signals &signals, const Grid &grid)
 {
     if (Sensor::SIGNAL0 > Sensor::NUM_SENSES && Sensor::SIGNAL0_FWD > Sensor::NUM_SENSES && Sensor::SIGNAL0_LR > Sensor::NUM_SENSES) {
         return;
     }
 
+    const auto sizeX = grid.sizeX();
+    const auto sizeY = grid.sizeY();
+    const auto cellCount = static_cast<double>(sizeX) * sizeY;
     unsigned long long sum = 0;
     unsigned count = 0;
 
-    for (int16_t x = 0; x < params.sizeX; ++x) {
-        for (int16_t y = 0; y < params.sizeY; ++y) {
+    for (int16_t x = 0; x < sizeX; ++x) {
+        for (int16_t y = 0; y < sizeY; ++y) {
             unsigned magnitude = signals.getMagnitude(0, { x, y });
             if (magnitude != 0) {
                 ++count;
@@ -250,7 +254,8 @@ void displaySignalUse(const Signals &signals, const Params &params)
             }
         }
     }
-    std::cout << "Signal spread " << ((double)count / (params.sizeX * params.sizeY)) << "%, average " << ((double)sum / (params.sizeX * params.sizeY)) << std::endl;
+    std::cout << "Signal spread " << count / cellCount
+              << "%, average " << sum / cellCount << std::endl;
 }
 
 

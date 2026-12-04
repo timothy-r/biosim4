@@ -23,7 +23,10 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
 {
     using namespace cimg_library;
 
-    CImg<uint8_t> image(params.sizeX * params.displayScale, params.sizeY * params.displayScale,
+    const auto sizeX = grid.sizeX();
+    const auto sizeY = grid.sizeY();
+
+    CImg<uint8_t> image(sizeX * params.displayScale, sizeY * params.displayScale,
                         1,   // Z depth
                         3,   // color channels
                         255);  // initial value
@@ -39,8 +42,8 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
     color[0] = color[1] = color[2] = 0x88;
     for (Coord loc : data.barrierLocs) {
             image.draw_rectangle(
-                loc.x       * params.displayScale - (params.displayScale / 2), ((params.sizeY - loc.y) - 1)   * params.displayScale - (params.displayScale / 2),
-                (loc.x + 1) * params.displayScale, ((params.sizeY - (loc.y - 0))) * params.displayScale,
+                loc.x       * params.displayScale - (params.displayScale / 2), ((sizeY - loc.y) - 1)   * params.displayScale - (params.displayScale / 2),
+                (loc.x + 1) * params.displayScale, ((sizeY - (loc.y - 0))) * params.displayScale,
                 color,  // rgb
                 1.0);  // alpha
     }
@@ -67,7 +70,7 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
 
         image.draw_circle(
                 data.indivLocs[i].x * params.displayScale,
-                ((params.sizeY - data.indivLocs[i].y) - 1) * params.displayScale,
+                ((sizeY - data.indivLocs[i].y) - 1) * params.displayScale,
                 params.agentSize,
                 color,  // rgb
                 1.0);  // alpha

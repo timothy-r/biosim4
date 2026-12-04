@@ -7,6 +7,7 @@
 
 namespace BS {
 
+class Grid;
 class People;
 class Signals;
 struct Params;
@@ -16,7 +17,7 @@ std::string sensorName(Sensor sensor);
 std::string actionName(Action action);
 void printSensorsActions();
 void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count);
-void displaySignalUse(const Signals &signals, const Params &params);
+void displaySignalUse(const Signals &signals, const Grid &grid);
 void appendEpochLog(unsigned generation, unsigned numberSurvivors, unsigned murderCount,
                     const People &people, const Params &params, RandomUintGenerator &generator);
 

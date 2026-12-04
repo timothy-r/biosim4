@@ -435,6 +435,32 @@ TEST_CASE_METHOD(GenerationFixture, "Against-wall survival recognizes every edge
         simulation, individual, SimulationGenerationTestAccess::againstWallChallenge).first);
 }
 
+TEST_CASE_METHOD(GenerationFixture, "Survival criteria use the initialized grid dimensions",
+                 "[Generation][Survival][GridDimensions]")
+{
+    resetWorld();
+    REQUIRE(params.sizeX == 12);
+    REQUIRE(params.sizeY == 8);
+    grid.init(params.signalLayers, 8, 6);
+
+    auto &individual = people[1];
+    individual.alive = true;
+    individual.loc = {5, 2};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::rightHalfChallenge).first);
+
+    individual.loc = {4, 3};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::weightedCenterChallenge) == std::make_pair(true, 1.0f));
+
+    individual.loc = {7, 2};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::againstWallChallenge).first);
+    individual.loc = {3, 5};
+    CHECK(SimulationGenerationTestAccess::survival(
+        simulation, individual, SimulationGenerationTestAccess::againstWallChallenge).first);
+}
+
 TEST_CASE_METHOD(GenerationFixture, "Touch-wall survival remembers a wall hit after the agent leaves it",
                  "[Generation][Survival]")
 {

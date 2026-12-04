@@ -39,8 +39,10 @@ set(
     
     ../src/common/src/random.cpp
     ../src/common/src/dirFactory.cpp
-    ../src/simulationGeneration.cpp
-    ../src/survival-criteria.cpp
+    ../src/analysis.cpp
+    ../src/imageWriter.cpp
+    ../src/params.cpp
+    ../src/simulation.cpp
     test_generation.cpp
     
 
@@ -87,12 +89,10 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(${exe_name} ${sources})
+find_package(OpenCV REQUIRED)
 
-target_link_libraries(
-    ${exe_name}
-    PRIVATE 
-    Catch2::Catch2WithMain
-)
+add_executable(${exe_name} ${sources})
+target_include_directories(${exe_name} PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(${exe_name} PRIVATE Catch2::Catch2WithMain ${OpenCV_LIBS})
 
 install(TARGETS ${exe_name} DESTINATION bin)

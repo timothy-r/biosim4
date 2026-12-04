@@ -1,7 +1,7 @@
 // unitTestConnectNeuralNetWiringFromGenome.cpp
 
 #include <iostream>
-#include "simulator.h"
+#include "simulation.h"
 
 namespace BS {
 

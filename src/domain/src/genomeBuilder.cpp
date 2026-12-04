@@ -53,7 +53,7 @@ namespace BS
         // all the candidate parents with equal preference. If the parameter is
         // true, then we give preference to candidate parents according to their
         // score. Their score was computed by the survival/selection algorithm
-        // in survival-criteria.cpp.
+        // in the simulation.
         if (chooseParentsByFitness && parentGenomes.size() > 1) {
             parent1Idx = randomUint(1, parentGenomes.size() - 1);
             parent2Idx = randomUint(0, parent1Idx - 1);

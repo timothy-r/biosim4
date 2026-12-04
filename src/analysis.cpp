@@ -6,7 +6,7 @@
 #include <cassert>
 #include <cstring>
 #include <string>
-#include "simulator.h"
+#include "simulation.h"
 #include "analysis.h"
 namespace BS {
 

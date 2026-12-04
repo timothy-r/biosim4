@@ -1,39 +1,16 @@
 #include "../src/simulation.h"
-#include "../src/simulator.h"
 #include "../src/common/include/gridBuilder.h"
 #include "../src/domain/include/individualBuilder.h"
 
 #include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
-
-namespace {
-constexpr uint16_t population = 3;
-
-const Params generationParams = [] {
-    Params params{};
-    params.sizeX = 12;
-    params.sizeY = 8;
-    params.population = population;
-    params.signalLayers = 2;
-    params.challenge = CHALLENGE_RIGHT_HALF;
-    params.barrierType = GridBuilder::vertical_bar;
-    params.genomeInitialLengthMin = 4;
-    params.genomeInitialLengthMax = 4;
-    params.genomeMaxLength = 8;
-    params.maxNumberNeurons = 4;
-    params.longProbeDistance = 7;
-    return params;
-}();
-} // namespace
-
-RandomUintGenerator randomUint;
-Grid grid;
-Signals signals{grid};
-People people{grid};
-const Params &p = generationParams;
 
 struct SimulationGenerationTestAccess {
     static void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parents)
@@ -49,34 +26,73 @@ struct SimulationGenerationTestAccess {
 
 namespace {
 
-struct EpochReport {
-    unsigned generation;
-    unsigned survivors;
-    unsigned murderCount;
+constexpr uint16_t population = 3;
+
+class GenerationFixture {
+public:
+    GenerationFixture()
+    {
+        auto pattern = (std::filesystem::temp_directory_path() / "biosim4-generation-XXXXXX").string();
+        const char *created = mkdtemp(pattern.data());
+        REQUIRE(created != nullptr);
+        directory = created;
+    }
+
+    ~GenerationFixture()
+    {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+    }
+
+    void resetWorld()
+    {
+        const auto config = directory / "generation.ini";
+        std::ofstream settings(config);
+        settings << "sizeX = 12\n"
+                 << "sizeY = 8\n"
+                 << "population = " << population << '\n'
+                 << "signalLayers = 2\n"
+                 << "challenge = " << CHALLENGE_RIGHT_HALF << '\n'
+                 << "barrierType = " << GridBuilder::vertical_bar << '\n'
+                 << "genomeInitialLengthMin = 4\n"
+                 << "genomeInitialLengthMax = 4\n"
+                 << "genomeMaxLength = 8\n"
+                 << "maxNumberNeurons = 4\n"
+                 << "longProbeDistance = 7\n"
+                 << "pointMutationRate = 0\n"
+                 << "sexualReproduction = false\n"
+                 << "chooseParentsByFitness = false\n"
+                 << "logDir = " << directory.string() << '\n';
+        settings.close();
+        REQUIRE(settings.good());
+
+        paramManager.setDefaults();
+        paramManager.registerConfigFile(config.c_str());
+        paramManager.updateFromConfigFile(0);
+        REQUIRE(p.population == population);
+        REQUIRE(p.logDir == directory.string());
+
+        grid.init(p.signalLayers, p.sizeX, p.sizeY);
+        grid.zeroFill();
+        signals.init(p.signalLayers);
+        people.init(p.population);
+        randomUint.initialize(true, 12345);
+    }
+
+    std::filesystem::path epochLog() const
+    {
+        return directory / "epoch-log.txt";
+    }
+
+private:
+    std::filesystem::path directory;
 };
-
-std::vector<EpochReport> epochReports;
-
-void resetGenerationWorld()
-{
-    grid.init(p.signalLayers, p.sizeX, p.sizeY);
-    grid.zeroFill();
-    signals.init(p.signalLayers);
-    people.init(p.population);
-    randomUint.initialize(true, 12345);
-    epochReports.clear();
-}
 
 } // namespace
 
-void appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount)
+TEST_CASE_METHOD(GenerationFixture, "New generation rebuilds occupancy and clears all signal layers", "[Generation]")
 {
-    epochReports.push_back({generation, survivors, murderCount});
-}
-
-TEST_CASE("New generation rebuilds occupancy and clears all signal layers", "[Generation]")
-{
-    resetGenerationWorld();
+    resetWorld();
 
     const Coord oldLocation{0, 0};
     const Coord oldBarrier{0, 1};
@@ -93,7 +109,7 @@ TEST_CASE("New generation rebuilds occupancy and clears all signal layers", "[Ge
     auto parent = std::make_shared<Genome>();
     parent->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
     SimulationGenerationTestAccess::initializeNewGeneration({parent});
-    CHECK(epochReports.empty());
+    CHECK_FALSE(std::filesystem::exists(epochLog()));
 
     CHECK_FALSE(grid.isBarrierAt(oldBarrier));
     CHECK(grid.isBarrierAt(newBarrier));
@@ -123,9 +139,9 @@ TEST_CASE("New generation rebuilds occupancy and clears all signal layers", "[Ge
     }
 }
 
-TEST_CASE("Simulation breeds eligible survivors or restarts after extinction", "[Generation]")
+TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or restarts after extinction", "[Generation]")
 {
-    resetGenerationWorld();
+    resetWorld();
 
     auto parentGenome = std::make_shared<Genome>();
     parentGenome->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
@@ -147,15 +163,24 @@ TEST_CASE("Simulation breeds eligible survivors or restarts after extinction", "
     signals.increment(0, survivorLoc);
     signals.increment(1, survivorLoc);
 
-    const auto spawnAndCheckReport = [](unsigned expectedSurvivors) {
+    const auto spawnAndCheckReport = [this](unsigned expectedSurvivors) {
         constexpr unsigned generation = 7;
         constexpr unsigned murderCount = 2;
 
         CHECK(SimulationGenerationTestAccess::spawnNewGeneration(generation, murderCount) == expectedSurvivors);
-        REQUIRE(epochReports.size() == 1);
-        CHECK(epochReports.front().generation == generation);
-        CHECK(epochReports.front().survivors == expectedSurvivors);
-        CHECK(epochReports.front().murderCount == murderCount);
+        std::ifstream report(epochLog());
+        unsigned reportedGeneration;
+        unsigned reportedSurvivors;
+        float diversity;
+        unsigned genomeLength;
+        unsigned reportedMurders;
+        REQUIRE(static_cast<bool>(report >> reportedGeneration >> reportedSurvivors >> diversity
+                                  >> genomeLength >> reportedMurders));
+        CHECK(reportedGeneration == generation);
+        CHECK(reportedSurvivors == expectedSurvivors);
+        CHECK(reportedMurders == murderCount);
+        std::string extra;
+        CHECK_FALSE(static_cast<bool>(report >> extra));
     };
 
     SECTION("Only a living individual in the survival region with working wiring breeds")

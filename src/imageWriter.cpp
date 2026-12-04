@@ -7,7 +7,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <chrono>
-#include "simulator.h"
+#include "simulation.h"
 #include "imageWriter.h"
 #define cimg_use_opencv 1
 #define cimg_display 0

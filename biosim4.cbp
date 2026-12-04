@@ -75,11 +75,8 @@
 		<Unit filename="src/analysis.h" />
 		<Unit filename="src/domain/src/signals.cpp" />
 		<Unit filename="src/domain/include/signals.h" />
-		<Unit filename="src/simulator.cpp" />
-		<Unit filename="src/simulator.h" />
+		<Unit filename="src/simulation.cpp" />
 		<Unit filename="src/simulation.h" />
-		<Unit filename="src/simulationGeneration.cpp" />
-		<Unit filename="src/survival-criteria.cpp" />
 		<Unit filename="src/unitTestBasicTypes.cpp" />
 		<Unit filename="src/unitTestConnectNeuralNetWiringFromGenome.cpp" />
 		<Unit filename="src/unitTestGridVisitNeighborhood.cpp" />

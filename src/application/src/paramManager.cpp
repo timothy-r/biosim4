@@ -32,6 +32,8 @@ void ParamManager::setDefaults()
     privParams.startup.genomeMaxLength = 300;
     privParams.startup.population = 3000;
     privParams.startup.numThreads = 4;
+    privParams.startup.deterministic = false;
+    privParams.startup.RNGSeed = 12345678;
     privParams.startup.signalLayers = 1;
 
     privParams.challenge = 6;
@@ -50,11 +52,9 @@ void ParamManager::setDefaults()
     privParams.chooseParentsByFitness = true;
     privParams.populationSensorRadius = 2.5;
     privParams.signalSensorRadius = 2.0;
-    privParams.responsiveness = 0.5;
     privParams.responsivenessCurveKFactor = 2;
     privParams.longProbeDistance = 16;
     privParams.shortProbeBarrierDistance = 4;
-    privParams.valenceSaturationMag = 0.5;
     privParams.saveVideo = true;
     privParams.videoStride = 25;
     privParams.videoSaveFirstFrames = 2;
@@ -65,8 +65,6 @@ void ParamManager::setDefaults()
     privParams.genomeComparisonMethod = GenomeComparisonMethod::HammingBits;
     privParams.updateGraphLog = true;
     privParams.updateGraphLogStride = privParams.videoStride;
-    privParams.deterministic = false;
-    privParams.RNGSeed = 12345678;
     privParams.graphLogUpdateCommand = "/usr/bin/gnuplot --persist ./tools/graphlog.gp";
 }
 
@@ -213,9 +211,6 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
     if (name == "signalsensorradius" && isFloat && dVal > 0.0) {
         return apply(&Params::signalSensorRadius, dVal);
     }
-    if (name == "responsiveness" && isFloat && dVal >= 0.0) {
-        return apply(&Params::responsiveness, dVal);
-    }
     if (name == "responsivenesscurvekfactor" && isUint && uVal >= 1 && uVal <= 20) {
         return apply(&Params::responsivenessCurveKFactor, uVal);
     }
@@ -224,9 +219,6 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
     }
     if (name == "shortprobebarrierdistance" && isUint && uVal > 0) {
         return apply(&Params::shortProbeBarrierDistance, uVal);
-    }
-    if (name == "valencesaturationmag" && isFloat && dVal >= 0.0) {
-        return apply(&Params::valenceSaturationMag, dVal);
     }
     if (name == "savevideo" && isBool) {
         return apply(&Params::saveVideo, bVal);
@@ -265,10 +257,14 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
         return apply(&Params::updateGraphLogStride, privParams.videoStride);
     }
     if (name == "deterministic" && isBool) {
-        return apply(&Params::deterministic, bVal);
+        return applyStartup(&StartupSettings::deterministic, bVal);
     }
     if (name == "rngseed" && isUint) {
-        return apply(&Params::RNGSeed, uVal);
+        return applyStartup(&StartupSettings::RNGSeed, uVal);
+    }
+    // Accept legacy settings whose values are no longer consumed by the simulator.
+    if ((name == "responsiveness" || name == "valencesaturationmag") && isFloat && dVal >= 0.0) {
+        return {};
     }
     std::cout << "Invalid param: " << name << " = " << val << std::endl;
     return {};
@@ -376,7 +372,7 @@ void ParamManager::checkParameters() const
     if (const auto *error = genomeConfigurationError(privParams)) {
         throw std::invalid_argument(error);
     }
-    if (privParams.deterministic && privParams.startup.numThreads != 1) {
+    if (privParams.startup.deterministic && privParams.startup.numThreads != 1) {
         std::cerr << "Warning: When deterministic is true, you probably want to set numThreads = 1." << std::endl;
     }
 }
@@ -388,7 +384,7 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
 
     if (!(privParams.startup == previous.startup)) {
         privParams.startup = previous.startup;
-        std::cerr << "Ignoring changes to startup-only world or genome settings.\n";
+        std::cerr << "Ignoring changes to startup-only settings.\n";
     }
 
     if (!Challenge::fromId(privParams.challenge)) {

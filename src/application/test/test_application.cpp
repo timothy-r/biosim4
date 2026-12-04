@@ -8,11 +8,15 @@
 
 #include <cstddef>
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <omp.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -56,7 +60,7 @@ TEST_CASE("ParamManager initializes the simulation defaults", "[Application][Par
     CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
     CHECK(params.genomeAnalysisStride == params.videoStride);
     CHECK(params.updateGraphLogStride == params.videoStride);
-    CHECK_FALSE(params.deterministic);
+    CHECK_FALSE(params.startup.deterministic);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and preserves unspecified defaults",
@@ -86,7 +90,7 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and pre
     CHECK(params.startup.sizeY == 128);
     CHECK(params.startup.population == 32);
     CHECK(params.pointMutationRate == 0.125);
-    CHECK(params.deterministic);
+    CHECK(params.startup.deterministic);
     CHECK_FALSE(params.saveVideo);
     CHECK(params.logDir == "./test-logs/");
     CHECK(params.videoStride == 7);
@@ -145,7 +149,7 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps valid settings when later va
     CHECK(params.startup.numThreads == 2);
     CHECK(params.pointMutationRate == 0.125);
     CHECK_FALSE(params.saveVideo);
-    CHECK(params.RNGSeed == 456);
+    CHECK(params.startup.RNGSeed == 456);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps its settings when the config file is missing",
@@ -163,10 +167,10 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their confi
                  "[Application][ParamManager]")
 {
     writeConfig(R"ini(
-        responsiveness = 0.5
-        responsiveness@2 = 0.25
-        responsiveness@4 = 0.75
-        responsiveness@invalid = 1
+        deletionRatio = 0.5
+        deletionRatio@2 = 0.25
+        deletionRatio@4 = 0.75
+        deletionRatio@invalid = 1
     )ini");
 
     ParamManager manager;
@@ -177,17 +181,17 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their confi
     People people{grid};
 
     CHECK_FALSE(manager.reloadFromConfigFile(1, people));
-    CHECK(params.responsiveness == 0.5f);
+    CHECK(params.deletionRatio == 0.5);
 
     CHECK(manager.reloadFromConfigFile(2, people));
-    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.deletionRatio == 0.25);
     CHECK_FALSE(manager.reloadFromConfigFile(2, people));
 
     CHECK_FALSE(manager.reloadFromConfigFile(3, people));
-    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.deletionRatio == 0.25);
 
     CHECK(manager.reloadFromConfigFile(4, people));
-    CHECK(params.responsiveness == 0.75f);
+    CHECK(params.deletionRatio == 0.75);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager reports the final effective scheduled value",
@@ -219,7 +223,7 @@ TEST_CASE_METHOD(ConfigFixture, "Each startup setting ignores a scheduled change
 {
     for (const auto *setting : {
              "sizeX@1 = 24", "sizeY@1 = 26", "population@1 = 100",
-             "signalLayers@1 = 2", "numThreads@1 = 1",
+             "signalLayers@1 = 2", "numThreads@1 = 1", "deterministic@1 = true", "RNGSeed@1 = 999",
              "genomeInitialLengthMin@1 = 20", "genomeInitialLengthMax@1 = 32", "genomeMaxLength@1 = 500",
          }) {
         CAPTURE(setting);
@@ -239,6 +243,8 @@ TEST_CASE_METHOD(ConfigFixture, "Each startup setting ignores a scheduled change
         CHECK(after.population == before.population);
         CHECK(after.signalLayers == before.signalLayers);
         CHECK(after.numThreads == before.numThreads);
+        CHECK(after.deterministic == before.deterministic);
+        CHECK(after.RNGSeed == before.RNGSeed);
         CHECK(after.genomeInitialLengthMin == before.genomeInitialLengthMin);
         CHECK(after.genomeInitialLengthMax == before.genomeInitialLengthMax);
         CHECK(after.genomeMaxLength == before.genomeMaxLength);
@@ -253,14 +259,14 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reads edits to the registered conf
     manager.registerConfigFile(config.c_str());
     const Params &params = manager.getParamRef();
 
-    writeConfig("responsiveness = 0.25\nvideoStride = 4\n");
+    writeConfig("deletionRatio = 0.25\nvideoStride = 4\n");
     manager.updateFromConfigFile(0);
-    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.deletionRatio == 0.25);
     CHECK(params.videoStride == 4);
 
-    writeConfig("responsiveness = 0.75\n");
+    writeConfig("deletionRatio = 0.75\n");
     manager.updateFromConfigFile(1);
-    CHECK(params.responsiveness == 0.75f);
+    CHECK(params.deletionRatio == 0.75);
     CHECK(params.videoStride == 4);
 }
 
@@ -298,7 +304,7 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager accepts the largest RNG seed and r
     manager.registerConfigFile(config.c_str());
 
     REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
-    CHECK(manager.getParamRef().RNGSeed == RANDOM_UINT_MAX);
+    CHECK(manager.getParamRef().startup.RNGSeed == RANDOM_UINT_MAX);
     CHECK(manager.getParamRef().startup.population == 3000);
     CHECK(manager.getParamRef().startup.numThreads == 1);
 }
@@ -307,11 +313,11 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing gener
                  "[Application][ParamManager]")
 {
     writeConfig(R"ini(
-        responsiveness = 0.25
-        responsiveness@ = 0.5
-        responsiveness@4294967297 = 1
-        responsiveness@99999999999999999999999999999 = 1
-        responsiveness@2 = 0.75
+        deletionRatio = 0.25
+        deletionRatio@ = 0.5
+        deletionRatio@4294967297 = 1
+        deletionRatio@99999999999999999999999999999 = 1
+        deletionRatio@2 = 0.75
     )ini");
     ParamManager manager;
     manager.setDefaults();
@@ -320,9 +326,9 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing gener
     Grid grid;
     People people{grid};
     CHECK_FALSE(manager.reloadFromConfigFile(1, people));
-    CHECK(manager.getParamRef().responsiveness == 0.25f);
+    CHECK(manager.getParamRef().deletionRatio == 0.25);
     CHECK(manager.reloadFromConfigFile(2, people));
-    CHECK(manager.getParamRef().responsiveness == 0.75f);
+    CHECK(manager.getParamRef().deletionRatio == 0.75);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific rate values without accepting junk",
@@ -342,6 +348,42 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific ra
     CHECK(manager.getParamRef().pointMutationRate == 0.25);
     CHECK(manager.getParamRef().deletionRatio == 0.625);
     CHECK(manager.getParamRef().geneInsertionDeletionRate == 0.0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Valid legacy keys are accepted alongside a scheduled setting",
+                 "[Application][ParamManager][Reload]")
+{
+    writeConfig(R"ini(
+        responsiveness = 0.4
+        valenceSaturationMag = 0.5
+        responsiveness@1 = 0.9
+        valenceSaturationMag@1 = 1
+        stepsPerGeneration@1 = 3
+    )ini");
+
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    Grid grid;
+    People people{grid};
+
+    struct ConsoleCapture {
+        std::ostringstream output;
+        std::streambuf *previous = std::cout.rdbuf(output.rdbuf());
+        ~ConsoleCapture() { std::cout.rdbuf(previous); }
+    };
+
+    std::string diagnostics;
+    bool changed;
+    {
+        ConsoleCapture capture;
+        manager.updateFromConfigFile(0);
+        changed = manager.reloadFromConfigFile(1, people);
+        diagnostics = capture.output.str();
+    }
+    CHECK(diagnostics.find("Invalid param:") == std::string::npos);
+    CHECK(changed);
+    CHECK(manager.getParamRef().stepsPerGeneration == 3);
 }
 
 class RecordingOutput : public SimulationOutput {
@@ -509,6 +551,96 @@ constexpr std::string_view regressionSettings = R"ini(
     saveVideo = false
     updateGraphLog = false
 )ini";
+
+class PopulationRecordingOutput final : public RecordingOutput {
+public:
+    struct Agent {
+        Coord location;
+        std::vector<Gene> genes;
+        unsigned age;
+        bool alive;
+
+        bool operator==(const Agent &other) const
+        {
+            return location == other.location && genes == other.genes && age == other.age && alive == other.alive;
+        }
+    };
+
+    void startWorld(const Grid &grid, const People &people) override
+    {
+        RecordingOutput::startWorld(grid, people);
+        population = &people;
+    }
+
+    bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override
+    {
+        std::vector<Agent> agents;
+        for (unsigned index = 1; index <= population->populationSize(); ++index) {
+            const auto &individual = (*population)[index];
+            agents.push_back({individual.loc, individual.genome->genes(), individual.age, individual.alive});
+        }
+        generations.push_back(std::move(agents));
+        teamSizes.push_back(omp_get_num_threads());
+        return RecordingOutput::appendEpochLog(entry, logDir);
+    }
+
+    std::vector<std::vector<Agent>> generations;
+    std::vector<int> teamSizes;
+
+private:
+    const People *population = nullptr;
+};
+
+TEST_CASE_METHOD(ConfigFixture, "All four workers use the reloaded generation step count",
+                 "[Application][Simulation][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        numThreads = 4
+        stepsPerGeneration@1 = 4
+        stepsPerGeneration@2 = 3
+    )ini");
+
+    PopulationRecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    CHECK(output.teamSizes == std::vector<int>{4, 4, 4});
+    const std::vector<unsigned> expectedAges{2, 4, 3};
+    REQUIRE(output.generations.size() == expectedAges.size());
+    for (std::size_t generation = 0; generation < expectedAges.size(); ++generation) {
+        CAPTURE(generation);
+        REQUIRE(output.generations[generation].size() == 24);
+        for (const auto &agent : output.generations[generation]) {
+            CHECK(agent.alive);
+            CHECK(agent.age == expectedAges[generation]);
+        }
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Only the startup RNG settings change the seeded population",
+                 "[Application][Simulation][Reload]")
+{
+    const auto capturePopulation = [this](const std::string &settings) {
+        writeConfig(settings);
+        PopulationRecordingOutput output;
+        Simulation simulation(output);
+        run(simulation);
+        return output.generations;
+    };
+
+    const std::string settings(regressionSettings);
+    const auto baseline = capturePopulation(settings);
+    REQUIRE(baseline.size() == 3);
+    const auto scheduled = capturePopulation(settings + R"ini(
+        RNGSeed@1 = 999
+        deterministic@1 = false
+    )ini");
+    CHECK(scheduled == baseline);
+
+    const auto differentStartupSeed = capturePopulation(settings + "\nRNGSeed = 999\n");
+    REQUIRE(differentStartupSeed.size() == 3);
+    CHECK(differentStartupSeed.front() != baseline.front());
+}
 
 TEST_CASE_METHOD(ConfigFixture, "Simulation ignores a scheduled population increase but applies safe reloads",
                  "[Application][Simulation][Reload]")
@@ -1025,6 +1157,29 @@ TEST_CASE_METHOD(ConfigFixture, "A positive video window includes startup and fo
     const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
         {0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 4}, {1, 4}, {2, 4}, {0, 5}, {1, 5}, {2, 5},
     };
+    CHECK(output.frames == expectedFrames);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Startup RNG settings and legacy keys leave the video window alone",
+                 "[Application][Simulation][VideoSchedule][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        maxGenerations = 8
+        videoStride = 50
+        videoSaveFirstFrames = 1
+        RNGSeed@2 = 999
+        deterministic@3 = false
+        responsiveness@4 = 0.9
+        valenceSaturationMag@5 = 1
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 8);
+    CHECK(output.videos == std::vector<unsigned>{0, 1});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{{0, 0}, {1, 0}, {0, 1}, {1, 1}};
     CHECK(output.frames == expectedFrames);
 }
 

@@ -7,6 +7,7 @@
 
 #include "../../common/include/grid.h"
 #include "../../common/include/random.h"
+#include "../../domain/include/challenge.h"
 #include "../../domain/include/individual.h"
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
@@ -29,10 +30,27 @@ public:
 private:
     enum class RunMode { STOP, RUN, PAUSE, ABORT };
 
+    struct StepSettings {
+        unsigned stepsPerGeneration;
+        float populationSensorRadius;
+        float signalSensorRadius;
+        unsigned shortProbeBarrierDistance;
+        GenomeComparisonMethod genomeComparisonMethod;
+        unsigned responsivenessCurveKFactor;
+        bool killEnable;
+        Challenge challenge;
+        bool recordVideo;
+        unsigned displayScale;
+        unsigned agentSize;
+    };
+
     void initializeWorld();
-    void runGenerationSteps(unsigned generation, unsigned &murderCount, RandomUintGenerator &generator);
-    void stepIndividual(Individual &individual, unsigned simStep, RandomUintGenerator &generator);
-    void endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator);
+    StepSettings stepSettings(unsigned generation) const;
+    void runGenerationSteps(unsigned generation, unsigned &murderCount, const StepSettings &settings,
+                            RandomUintGenerator &generator);
+    void stepIndividual(Individual &individual, unsigned simStep, const StepSettings &settings,
+                        RandomUintGenerator &generator);
+    void endOfStep(unsigned simStep, unsigned generation, const StepSettings &settings, RandomUintGenerator &generator);
     void endOfGeneration(unsigned generation);
     void advanceGeneration(unsigned &generation, unsigned murderCount, RandomUintGenerator &generator,
                            std::exception_ptr &generationError);

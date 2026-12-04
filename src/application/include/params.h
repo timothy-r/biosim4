@@ -15,6 +15,8 @@ struct StartupSettings {
     unsigned population;
     unsigned signalLayers;
     unsigned numThreads;
+    bool deterministic;
+    unsigned RNGSeed;
     unsigned genomeInitialLengthMin;
     unsigned genomeInitialLengthMax;
     unsigned genomeMaxLength;
@@ -26,6 +28,8 @@ struct StartupSettings {
             && population == other.population
             && signalLayers == other.signalLayers
             && numThreads == other.numThreads
+            && deterministic == other.deterministic
+            && RNGSeed == other.RNGSeed
             && genomeInitialLengthMin == other.genomeInitialLengthMin
             && genomeInitialLengthMax == other.genomeInitialLengthMax
             && genomeMaxLength == other.genomeMaxLength;
@@ -46,11 +50,9 @@ struct Params {
     bool chooseParentsByFitness;
     float populationSensorRadius; // > 0.0
     unsigned signalSensorRadius; // > 0
-    float responsiveness; // >= 0.0
     unsigned responsivenessCurveKFactor; // 1, 2, 3, or 4
     unsigned longProbeDistance; // > 0
     unsigned shortProbeBarrierDistance; // > 0
-    float valenceSaturationMag;
     bool saveVideo;
     unsigned videoStride; // > 0
     unsigned videoSaveFirstFrames; // >= 0, overrides videoStride
@@ -63,8 +65,6 @@ struct Params {
     unsigned updateGraphLogStride; // > 0
     unsigned challenge;
     unsigned barrierType; // >= 0
-    bool deterministic;
-    unsigned RNGSeed; // >= 0
 
     std::string logDir;
     std::string imageDir;

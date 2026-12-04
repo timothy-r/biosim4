@@ -6,18 +6,31 @@
 #include "../src/domain/include/individualBuilder.h"
 
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
 
 struct SimulationGenerationTestAccess {
+    static void stepIndividual(Simulation &simulation, Individual &individual, unsigned generation)
+    {
+        const auto settings = simulation.stepSettings(generation);
+        simulation.stepIndividual(individual, 0, settings, generator(simulation));
+    }
+
+    static bool reload(Simulation &simulation, unsigned generation)
+    {
+        return simulation.paramManager.reloadFromConfigFile(generation, simulation.people);
+    }
+
     static void endStep(Simulation &simulation)
     {
-        simulation.endOfStep(0, 0, generator(simulation));
+        simulation.endOfStep(0, 0, simulation.stepSettings(0), generator(simulation));
     }
 
     static void resetWorld(Simulation &simulation, const char *config)
@@ -460,6 +473,50 @@ TEST_CASE_METHOD(GenerationFixture, "Spawn headings use the builder's seeded gen
     CHECK(first.lastMoveDir != Compass::CENTER);
     CHECK(second.lastMoveDir == first.lastMoveDir);
     CHECK(simulationGenerator() == expectedGenerator());
+}
+
+TEST_CASE("Reloaded population sensor radius reaches the first step of the next generation",
+          "[Application][Simulation][Reload][Sensor]")
+{
+    Test::TemporaryDirectory directory{"biosim4-sensor-reload-"};
+    const auto config = (directory.path() / "simulation.ini").string();
+    {
+        std::ofstream settings(config);
+        settings << R"ini(
+            sizeX = 12
+            sizeY = 8
+            population = 2
+            numThreads = 1
+            deterministic = true
+            RNGSeed = 12345
+            populationSensorRadius = 1
+            populationSensorRadius@1 = 3
+        )ini";
+        settings.close();
+        REQUIRE(settings.good());
+    }
+
+    using Access = SimulationGenerationTestAccess;
+    SimulationPresentation presentation;
+    Simulation simulation(presentation);
+    Access::resetWorld(simulation, config.c_str());
+    auto &people = Access::people(simulation);
+    auto &grid = Access::grid(simulation);
+
+    auto genome = std::make_shared<Genome>();
+    genome->add(Gene{SENSOR, POPULATION_FWD, ACTION, SET_RESPONSIVENESS, 8192});
+    people[1].initialize(1, {4, 4}, genome, Dir{Compass::E}, 4, 4);
+    people[2].initialize(2, {6, 4}, genome, Dir{Compass::E}, 4, 4);
+    REQUIRE(grid.set(people[1].loc, 1));
+    REQUIRE(grid.set(people[2].loc, 2));
+
+    Access::stepIndividual(simulation, people[1], 0);
+    const float neutralResponse = (std::tanh(0.5f) + 1.0f) / 2.0f;
+    CHECK(people[1].responsiveness == Catch::Approx(neutralResponse));
+
+    REQUIRE(Access::reload(simulation, 1));
+    Access::stepIndividual(simulation, people[1], 1);
+    CHECK(people[1].responsiveness > neutralResponse);
 }
 
 TEST_CASE_METHOD(GenerationFixture, "Touch-wall survival remembers a wall hit after the agent leaves it",

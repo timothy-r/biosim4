@@ -16,7 +16,6 @@
 #include <stdexcept>
 #include <string>
 #include <omp.h>
-#include "../../domain/include/challenge.h"
 #include "../../domain/include/executeActions.h"
 #include "../../domain/include/individualSensorContext.h"
 #include "../../domain/include/parentSelector.h"
@@ -33,7 +32,7 @@ Simulation::Simulation(SimulationOutput &output) : output{output}
 void Simulation::initializeWorld()
 {
     generators.resize(params.startup.numThreads);
-    generators.front().initialize(params.deterministic, params.RNGSeed);
+    generators.front().initialize(params.startup.deterministic, params.startup.RNGSeed);
 
     grid.init(params.startup.sizeX, params.startup.sizeY);
     signals.init(params.startup.signalLayers);
@@ -66,16 +65,17 @@ The other important variables are:
          For many simulation scenarios, this matches our indiv.age member.
     generator - the random number generator for the current worker
 **********************************************************************************************/
-void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintGenerator &generator)
+void Simulation::stepIndividual(Individual &indiv, unsigned simStep, const StepSettings &settings,
+                                RandomUintGenerator &generator)
 {
     ++indiv.age; // for this implementation, tracks simStep
     const IndividualSensorContext sensorContext{
-        grid, params.stepsPerGeneration, params.populationSensorRadius,
-        static_cast<float>(params.signalSensorRadius), params.shortProbeBarrierDistance, SIGNAL_MAX,
+        grid, settings.stepsPerGeneration, settings.populationSensorRadius,
+        settings.signalSensorRadius, settings.shortProbeBarrierDistance, SIGNAL_MAX,
         [this](unsigned layer, Coord loc) -> unsigned { return signals.getMagnitude(layer, loc); },
-        [this](const std::shared_ptr<Genome> &genome, Coord loc) {
+        [this, comparisonMethod = settings.genomeComparisonMethod](const std::shared_ptr<Genome> &genome, Coord loc) {
             if (const Individual *neighbor = people.findIndividual(loc)) {
-                return genome->similarity(neighbor->genome, params.genomeComparisonMethod);
+                return genome->similarity(neighbor->genome, comparisonMethod);
             }
             return 0.0f;
         },
@@ -84,7 +84,7 @@ void Simulation::stepIndividual(Individual &indiv, unsigned simStep, RandomUintG
     };
     auto actionLevels = indiv.feedForward(simStep, sensorContext);
     executeActions(indiv, actionLevels, people, signals, generator,
-                   params.responsivenessCurveKFactor, params.killEnable);
+                   settings.responsivenessCurveKFactor, settings.killEnable);
 }
 
 
@@ -98,21 +98,20 @@ mode to take care of several things:
 3. We then drain the deferred death queue.
 4. We then drain the deferred movement queue.
 5. We fade the signal layer(s) (pheromones).
-6. We save the resulting world condition as a single image frame (if
-   params.saveVideo is true).
+6. We save the resulting world as an image frame if this generation is scheduled for video.
 */
 
-void Simulation::endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator)
+void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSettings &settings,
+                           RandomUintGenerator &generator)
 {
-    Challenge::fromId(params.challenge).value().recordStep(
-        people, grid, simStep, params.stepsPerGeneration, generator);
+    settings.challenge.recordStep(people, grid, simStep, settings.stepsPerGeneration, generator);
 
     people.drainDeathQueue();
     people.drainMoveQueue();
     signals.fade(0); // takes layerNum  todo!!!
 
-    if (shouldSaveVideo(generation)) {
-        output.saveVideoFrame(simStep, generation, params.displayScale, params.agentSize);
+    if (settings.recordVideo) {
+        output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
 }
 
@@ -218,25 +217,45 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
 }
 
 
+Simulation::StepSettings Simulation::stepSettings(unsigned generation) const
+{
+    return {
+        params.stepsPerGeneration,
+        params.populationSensorRadius,
+        static_cast<float>(params.signalSensorRadius),
+        params.shortProbeBarrierDistance,
+        params.genomeComparisonMethod,
+        params.responsivenessCurveKFactor,
+        params.killEnable,
+        Challenge::fromId(params.challenge).value(),
+        shouldSaveVideo(generation),
+        params.displayScale,
+        params.agentSize,
+    };
+}
+
+
 // Every worker in the active OpenMP team calls this method for the same generation.
-void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, RandomUintGenerator &generator)
+void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, const StepSettings &settings,
+                                    RandomUintGenerator &generator)
 {
     #pragma omp single
     murderCount = 0;
 
-    for (unsigned simStep = 0; simStep < params.stepsPerGeneration; ++simStep) {
+    const auto population = people.populationSize();
+    for (unsigned simStep = 0; simStep < settings.stepsPerGeneration; ++simStep) {
         // Index zero is reserved.
         #pragma omp for schedule(auto)
-        for (unsigned index = 1; index <= params.startup.population; ++index) {
+        for (unsigned index = 1; index <= population; ++index) {
             if (people[index].alive) {
-                stepIndividual(people[index], simStep, generator);
+                stepIndividual(people[index], simStep, settings, generator);
             }
         }
 
         #pragma omp single
         {
             murderCount += people.deathQueueSize();
-            endOfStep(simStep, generation, generator);
+            endOfStep(simStep, generation, settings, generator);
         }
     }
 }
@@ -294,10 +313,11 @@ void Simulation::run(int argc, char **argv)
     {
         const unsigned thread = omp_get_thread_num();
         auto &generator = generators[thread];
-        generator.initialize(params.deterministic, params.RNGSeed, thread);
+        generator.initialize(params.startup.deterministic, params.startup.RNGSeed, thread);
 
         while (runMode == RunMode::RUN && generation < params.maxGenerations) { // generation loop
-            runGenerationSteps(generation, murderCount, generator);
+            const auto settings = stepSettings(generation);
+            runGenerationSteps(generation, murderCount, settings, generator);
 
             #pragma omp single
             {

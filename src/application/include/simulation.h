@@ -34,9 +34,8 @@ private:
     void endOfGeneration(unsigned generation);
     bool shouldSaveVideo(unsigned generation) const;
 
-    void prepareGeneration(RandomUintGenerator &generator);
-    void initializeRandomPopulation(RandomUintGenerator &generator);
-    void initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes, RandomUintGenerator &generator);
+    void buildPopulation(RandomUintGenerator &generator,
+                         const std::vector<std::shared_ptr<Genome>> &parentGenomes);
     unsigned spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator);
     std::pair<bool, float> passedSurvivalCriterion(const Individual &individual, unsigned challenge) const;
 

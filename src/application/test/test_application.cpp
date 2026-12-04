@@ -1,7 +1,9 @@
 #include "paramManager.h"
 #include "simulation.h"
 #include "simulationOutput.h"
+#include "worldBuilder.h"
 #include "support/temporaryDirectory.h"
+#include "../../common/include/gridBuilder.h"
 
 #include <cstddef>
 #include <fstream>
@@ -310,7 +312,7 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific ra
     CHECK(manager.getParamRef().geneInsertionDeletionRate == 0.0);
 }
 
-class RecordingOutput final : public SimulationOutput {
+class RecordingOutput : public SimulationOutput {
 public:
     using StepAndGeneration = std::pair<unsigned, unsigned>;
     using PopulationAndSampleCount = std::pair<unsigned, unsigned>;
@@ -598,6 +600,48 @@ TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengt
     }
 }
 
+TEST_CASE("WorldBuilder fills exactly the cells available after placing barriers",
+          "[Application][WorldBuilder][Capacity]")
+{
+    Grid grid;
+    grid.init(4, 4);
+    Signals signals{grid};
+    signals.init(1);
+    People people{grid};
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    WorldBuilder builder{grid, signals, people};
+    const WorldBuilder::Settings settings{
+        GridBuilder::vertical_bar, 4, 4, 8, 0.0, 0.0, 0.5, false, false, 7, 4,
+    };
+
+    SECTION("Ten agents fit in the ten available cells")
+    {
+        people.init(10);
+        REQUIRE_NOTHROW(builder.buildPopulation(settings, generator, {}));
+        CHECK(grid.getBarrierLocations().size() == 6);
+        CHECK(grid.countEmptyCells() == 0);
+
+        for (uint16_t index = 1; index <= people.populationSize(); ++index) {
+            CAPTURE(index);
+            const auto &individual = people[index];
+            REQUIRE(individual.alive);
+            REQUIRE(grid.isInBounds(individual.loc));
+            CHECK(grid.at(individual.loc) == index);
+            CHECK(people.findIndividual(individual.loc) == &individual);
+        }
+    }
+
+    SECTION("An eleventh agent exceeds the capacity")
+    {
+        people.init(11);
+        CHECK_THROWS_WITH(builder.buildPopulation(settings, generator, {}),
+                          Catch::Matchers::ContainsSubstring("Population 11 exceeds the 10 available cells"));
+        CHECK(grid.getBarrierLocations().size() == 6);
+        CHECK(grid.countEmptyCells() == 10);
+    }
+}
+
 TEST_CASE_METHOD(ConfigFixture, "Simulation can fill every available cell",
                  "[Application][Simulation][Capacity]")
 {
@@ -646,6 +690,63 @@ TEST_CASE_METHOD(ConfigFixture, "Simulation rejects an overfull initial world",
     Simulation simulation(output);
     CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
     CHECK(output.epochs.empty());
+}
+
+TEST_CASE_METHOD(ConfigFixture, "The rebuilt world uses scheduled barrier and newborn settings",
+                 "[Application][Simulation][WorldBuilder][Reload]")
+{
+    class WorldRecordingOutput final : public RecordingOutput {
+    public:
+        struct RebuiltWorld {
+            std::size_t barrierCount;
+            bool hasCenterBarrier;
+            std::vector<unsigned> probeDistances;
+        };
+
+        void startWorld(const Grid &grid, const People &people) override
+        {
+            RecordingOutput::startWorld(grid, people);
+            worldGrid = &grid;
+        }
+
+        void displaySampleGenomes(const People &people, unsigned population, unsigned count) override
+        {
+            RecordingOutput::displaySampleGenomes(people, population, count);
+            RebuiltWorld snapshot{worldGrid->getBarrierLocations().size(), worldGrid->isBarrierAt({8, 6}), {}};
+            for (uint16_t index = 1; index <= people.populationSize(); ++index) {
+                snapshot.probeDistances.push_back(people[index].longProbeDist);
+            }
+            rebuiltWorlds.push_back(std::move(snapshot));
+        }
+
+        std::vector<RebuiltWorld> rebuiltWorlds;
+
+    private:
+        const Grid *worldGrid = nullptr;
+    };
+
+    writeConfig(std::string(regressionSettings) + R"ini(
+        genomeAnalysisStride = 1
+        barrierType = 0
+        barrierType@2 = 1
+        longProbeDistance = 5
+        longProbeDistance@2 = 9
+    )ini");
+
+    WorldRecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+    REQUIRE(output.rebuiltWorlds.size() == 4); // One rebuild per epoch, then the final report.
+
+    const auto &generationOne = output.rebuiltWorlds[0];
+    CHECK(generationOne.barrierCount == 0);
+    CHECK_FALSE(generationOne.hasCenterBarrier);
+    CHECK(generationOne.probeDistances == std::vector<unsigned>(24, 5));
+
+    const auto &generationTwo = output.rebuiltWorlds[1];
+    CHECK(generationTwo.barrierCount == 14);
+    CHECK(generationTwo.hasCenterBarrier);
+    CHECK(generationTwo.probeDistances == std::vector<unsigned>(24, 9));
 }
 
 TEST_CASE_METHOD(ConfigFixture, "A scheduled barrier can make the next generation too crowded",

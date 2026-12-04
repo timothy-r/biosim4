@@ -52,7 +52,7 @@ struct SimulationGenerationTestAccess {
 
     static void initializeNewGeneration(Simulation &simulation, const std::vector<std::shared_ptr<Genome>> &parents)
     {
-        simulation.initializeNewGeneration(parents, generator(simulation));
+        simulation.buildPopulation(generator(simulation), parents);
     }
 
     static unsigned spawnNewGeneration(Simulation &simulation, unsigned generation, unsigned murderCount)
@@ -244,6 +244,83 @@ TEST_CASE_METHOD(GenerationFixture, "Simulation breeds eligible survivors or res
         REQUIRE(grid.isInBounds(individual.loc));
         CHECK(grid.at(individual.loc) == index);
     }
+}
+
+TEST_CASE("A rejected epoch record leaves the random stream unchanged for the next population",
+          "[Generation][EpochLog]")
+{
+    class RejectingOutput final : public SimulationOutput {
+    public:
+        void printSensorsActions() override {}
+        void startWorld(const Grid &, const People &) override {}
+        void reportInvalidSensorReading(Sensor, float) override {}
+        void saveVideoFrame(unsigned, unsigned, unsigned, unsigned) override {}
+        void saveGenerationVideo(unsigned, const std::string &) override {}
+        void updateGraphLog(const std::string &) override {}
+        void displaySampleGenomes(const People &, unsigned, unsigned) override {}
+        bool appendEpochLog(const EpochLogEntry &entry, const std::string &) override
+        {
+            records.push_back(entry);
+            return false;
+        }
+
+        std::vector<EpochLogEntry> records;
+    };
+
+    Test::TemporaryDirectory directory{"biosim4-epoch-rejection-"};
+    const auto config = (directory.path() / "simulation.ini").string();
+    {
+        std::ofstream settings(config);
+        settings << R"ini(
+            sizeX = 12
+            sizeY = 8
+            population = 2
+            numThreads = 1
+            deterministic = true
+            RNGSeed = 12345
+            challenge = 1
+            barrierType = 1
+            sexualReproduction = false
+            pointMutationRate = 0
+        )ini";
+        settings.close();
+        REQUIRE(settings.good());
+    }
+
+    using Access = SimulationGenerationTestAccess;
+    RejectingOutput rejectingOutput;
+    Simulation simulation(rejectingOutput);
+    Access::resetWorld(simulation, config.c_str());
+    auto &people = Access::people(simulation);
+    auto &grid = Access::grid(simulation);
+
+    auto parent = std::make_shared<Genome>();
+    parent->add(Gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192});
+    const Coord survivorLoc{9, 2};
+    people[1].initialize(1, survivorLoc, parent, Dir{Compass::N}, 7, 4);
+    REQUIRE(grid.set(survivorLoc, 1));
+    REQUIRE_FALSE(people[1].nnet.connections.empty());
+    people[2].alive = false;
+    people[2].genome = parent;
+
+    // Build the reference offspring from the same starting seed without epoch sampling.
+    SimulationPresentation referenceOutput;
+    Simulation reference(referenceOutput);
+    Access::resetWorld(reference, config.c_str());
+    Access::initializeNewGeneration(reference, {parent});
+
+    REQUIRE(Access::spawnNewGeneration(simulation, 0, 0) == 1);
+    REQUIRE(rejectingOutput.records.size() == 1);
+    CHECK(rejectingOutput.records.front().averageGenomeLength == 1.0f);
+    for (uint16_t index = 1; index <= people.populationSize(); ++index) {
+        CAPTURE(index);
+        const auto &expected = Access::people(reference)[index];
+        CHECK(people[index].loc == expected.loc);
+        REQUIRE(people[index].genome);
+        REQUIRE(expected.genome);
+        CHECK(people[index].genome->genes() == expected.genome->genes());
+    }
+    CHECK(Access::generator(simulation)() == Access::generator(reference)());
 }
 
 TEST_CASE("Simulation instances keep their worlds and random streams separate", "[Generation]")

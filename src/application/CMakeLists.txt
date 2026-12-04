@@ -4,6 +4,7 @@ add_library(biosim4_application
     src/configFileReader.cpp
     src/paramManager.cpp
     src/simulation.cpp
+    src/worldBuilder.cpp
 )
 target_include_directories(biosim4_application PUBLIC include)
 target_compile_options(biosim4_application PRIVATE -O3 -Wall -fexceptions)

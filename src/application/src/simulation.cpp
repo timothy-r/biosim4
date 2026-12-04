@@ -19,12 +19,11 @@
 #include <utility>
 #include <algorithm>
 #include <omp.h>
-#include "../../common/include/gridBuilder.h"
 #include "../../domain/include/executeActions.h"
-#include "../../domain/include/individualBuilder.h"
 #include "../../domain/include/individualSensorContext.h"
 #include "../include/simulation.h"
 #include "../include/simulationOutput.h"
+#include "../include/worldBuilder.h"
 
 namespace BS {
 
@@ -194,98 +193,23 @@ void Simulation::endOfGeneration(unsigned generation)
 }
 
 
-void Simulation::prepareGeneration(RandomUintGenerator &generator)
+void Simulation::buildPopulation(RandomUintGenerator &generator,
+                                 const std::vector<std::shared_ptr<Genome>> &parentGenomes)
 {
-    GridBuilder gridBuilder(generator);
-    gridBuilder.createBarrier(grid, GridBuilder::barrierType(params.barrierType));
-
-    const auto availableCells = grid.countEmptyCells();
-    if (params.population > availableCells) {
-        throw std::invalid_argument("Population " + std::to_string(params.population)
-                                    + " exceeds the " + std::to_string(availableCells)
-                                    + " available cells after placing barriers.");
-    }
-    signals.zeroFill();
-}
-
-// Requires that the grid, signals, and people containers have been allocated.
-// This will erase the grid and signal layers, then create a new population in
-// the people container at random locations with random genomes.
-void Simulation::initializeRandomPopulation(RandomUintGenerator &generator)
-{
-    prepareGeneration(generator);
-
-    GenomeBuilder genomeBuilder = GenomeBuilder(
-        generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
-        params.pointMutationRate, params.geneInsertionDeletionRate, params.deletionRatio,
-        params.sexualReproduction, params.chooseParentsByFitness
-    );
-
-    IndividualBuilder individualBuilder = IndividualBuilder(
-        generator, grid, genomeBuilder, params.longProbeDistance, params.maxNumberNeurons
-    );
-
-    // Spawn the population. The people container has already been allocated,
-    // just clear and reuse it
-    for (uint16_t index = 1; index <= params.population; ++index) {
-
-        individualBuilder.initIndividual(people[index], index);
-
-        // people[index].initialize(
-        //     index,
-        //     findEmptyLocation(grid),
-        //     genomeBuilder.makeRandomGenome(),
-        //     DirFactory::random8(generator));
-    }
-}
-
-// Coord findEmptyLocation(Grid grid) {
-//     Coord loc;
-//     uint16_t size_x = grid.sizeX();
-//     uint16_t size_y = grid.sizeY();
-
-//     while (true) {
-//         loc.x = generator(0, size_x - 1);
-//         loc.y = generator(0, size_y - 1);
-//         if (grid.isEmptyAt(loc)) {
-//             break;
-//         }
-//     }
-//     return loc;
-// }
-
-// Requires a container with one or more parent genomes to choose from.
-// Called from spawnNewGeneration(). This requires that the grid, signals, and
-// people containers have been allocated. This will erase the grid and signal
-// layers, then create a new population in the people container with random
-// locations and genomes derived from the container of parent genomes.
-void Simulation::initializeNewGeneration(const std::vector<std::shared_ptr<Genome>> &parentGenomes,
-                                         RandomUintGenerator &generator)
-{
-    prepareGeneration(generator);
-
-    GenomeBuilder genomeBuilder = GenomeBuilder(
-        generator, params.genomeInitialLengthMin, params.genomeInitialLengthMax, params.genomeMaxLength,
-        params.pointMutationRate, params.geneInsertionDeletionRate, params.deletionRatio,
-        params.sexualReproduction, params.chooseParentsByFitness
-    );
-
-    IndividualBuilder individualBuilder = IndividualBuilder(
-        generator, grid, genomeBuilder, params.longProbeDistance, params.maxNumberNeurons
-    );
-
-    // Spawn the population. This overwrites all the elements of people[]
-    for (uint16_t index = 1; index <= params.population; ++index) {
-
-        individualBuilder.reinitIndividual(people[index], index, parentGenomes);
-
-        // people[index].initialize(
-        //     index,
-        //     findEmptyLocation(grid),
-        //     genomeBuilder.generateChildGenome(parentGenomes),
-        //     DirFactory::random8(generator)
-        // );
-    }
+    const WorldBuilder::Settings settings{
+        params.barrierType,
+        params.genomeInitialLengthMin,
+        params.genomeInitialLengthMax,
+        params.genomeMaxLength,
+        params.pointMutationRate,
+        params.geneInsertionDeletionRate,
+        params.deletionRatio,
+        params.sexualReproduction,
+        params.chooseParentsByFitness,
+        params.longProbeDistance,
+        params.maxNumberNeurons,
+    };
+    WorldBuilder{grid, signals, people}.buildPopulation(settings, generator, parentGenomes);
 }
 
 
@@ -688,16 +612,8 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
         generator = samplingGenerator;
     }
 
-    // Now we have a container of zero or more parents' genomes
-
-    if (!parentGenomes.empty()) {
-        // Spawn a new generation
-        initializeNewGeneration(parentGenomes, generator);
-    } else {
-        // Special case: there are no surviving parents: start the simulation over
-        // from scratch with randomly-generated genomes
-        initializeRandomPopulation(generator);
-    }
+    // With no surviving parents, the builder creates a random population.
+    buildPopulation(generator, parentGenomes);
 
     return parentGenomes.size();
 }
@@ -744,7 +660,7 @@ void Simulation::run(int argc, char **argv)
     initializeWorld();
 
     unsigned generation = 0;
-    initializeRandomPopulation(generators.front());
+    buildPopulation(generators.front(), {});
     runMode = RunMode::RUN;
     unsigned murderCount;
     std::exception_ptr generationError;

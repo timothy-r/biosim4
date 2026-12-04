@@ -159,7 +159,7 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
 {
     const auto challenge = Challenge::fromId(params.challenge).value();
     const auto selection = ParentSelector{grid, people}.select(
-        challenge, generation, params.genomeComparisonMethod, generator);
+        challenge, generation, params.genomeComparisonMethod, generator, params.altruism);
     if (const auto &counts = selection.altruism) {
         std::cout << counts->eligible << " passed, " << counts->sacrificed << " sacrificed, "
                   << counts->saved << " saved" << std::endl;

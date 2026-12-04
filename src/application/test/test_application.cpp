@@ -57,6 +57,9 @@ TEST_CASE("ParamManager initializes the simulation defaults", "[Application][Par
     CHECK(params.startup.sizeY == 128);
     CHECK(params.startup.population == 3000);
     CHECK(params.stepsPerGeneration == 300);
+    CHECK(params.altruism.firstKinGeneration == 12);
+    CHECK(params.altruism.similarityThreshold == 0.7f);
+    CHECK(params.altruism.passesPerSacrifice == 10);
     CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
     CHECK(params.genomeAnalysisStride == params.videoStride);
     CHECK(params.updateGraphLogStride == params.videoStride);
@@ -216,6 +219,39 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reports the final effective schedu
     CHECK(manager.getParamRef().stepsPerGeneration == 4);
     CHECK(manager.getParamRef().challenge == 6);
     CHECK(manager.getParamRef().startup.population == 3000);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Altruism settings reload at the generation boundary",
+                 "[Application][ParamManager][Altruism]")
+{
+    writeConfig(R"ini(
+        altruismFirstKinGeneration = 5
+        altruismSimilarityThreshold = 0.8
+        altruismPassesPerSacrifice = 3
+        altruismFirstKinGeneration@2 = 2
+        altruismSimilarityThreshold@2 = 0
+        altruismPassesPerSacrifice@2 = 4
+        altruismFirstKinGeneration@3 = 0
+        altruismSimilarityThreshold@3 = 1.01
+        altruismPassesPerSacrifice@3 = 65536
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    const auto &settings = manager.getParamRef().altruism;
+    CHECK(settings.firstKinGeneration == 5);
+    CHECK(settings.similarityThreshold == 0.8f);
+    CHECK(settings.passesPerSacrifice == 3);
+
+    Grid grid;
+    People people{grid};
+    CHECK_FALSE(manager.reloadFromConfigFile(1, people));
+    CHECK(manager.reloadFromConfigFile(2, people));
+    CHECK_FALSE(manager.reloadFromConfigFile(3, people));
+    CHECK(settings.firstKinGeneration == 2);
+    CHECK(settings.similarityThreshold == 0.0f);
+    CHECK(settings.passesPerSacrifice == 4);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "Each startup setting ignores a scheduled change after initialization",

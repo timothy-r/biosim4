@@ -14,12 +14,11 @@ using ScoredParent = std::pair<uint16_t, float>;
 
 std::vector<ScoredParent> selectKin(const std::vector<ScoredParent> &parents,
                                     const std::vector<uint16_t> &sacrifices, const People &people,
-                                    GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator)
+                                    GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator,
+                                    const AltruismSettings &settings)
 {
-    constexpr unsigned passesPerSacrifice = 10;
-    constexpr float similarityThreshold = 0.7f;
     std::vector<ScoredParent> kin;
-    for (unsigned pass = 0; pass < passesPerSacrifice; ++pass) {
+    for (unsigned pass = 0; pass < settings.passesPerSacrifice; ++pass) {
         for (const auto sacrifice : sacrifices) {
             if (parents.empty()) {
                 // The previous full-range draw advanced this stream even with no candidates.
@@ -32,7 +31,7 @@ std::vector<ScoredParent> selectKin(const std::vector<ScoredParent> &parents,
             for (std::size_t offset = 0; offset < parents.size(); ++offset) {
                 const auto &parent = parents[(start + offset) % parents.size()];
                 if (sacrificedGenome->similarity(people[parent.first].genome, comparisonMethod) >=
-                    similarityThreshold) {
+                    settings.similarityThreshold) {
                     kin.push_back(parent);
                     break;
                 }
@@ -50,10 +49,12 @@ ParentSelector::ParentSelector(const Grid &grid, const People &people) : grid{gr
 
 ParentSelector::Selection ParentSelector::select(const Challenge &challenge, unsigned generation,
                                                  GenomeComparisonMethod comparisonMethod,
-                                                 RandomUintGenerator &generator) const
+                                                 RandomUintGenerator &generator,
+                                                 const AltruismSettings &altruism) const
 {
-    constexpr unsigned lastGenerationWithoutKinship = 10;
-    const auto sacrifice = challenge.id() == Challenge::Altruism && generation > lastGenerationWithoutKinship
+    // The evaluated generation supplies parents for the next generation.
+    const auto offspringGeneration = static_cast<uint64_t>(generation) + 1;
+    const auto sacrifice = challenge.id() == Challenge::Altruism && offspringGeneration >= altruism.firstKinGeneration
         ? Challenge::fromId(Challenge::AltruismSacrifice)
         : std::nullopt;
 
@@ -77,7 +78,7 @@ ParentSelector::Selection ParentSelector::select(const Challenge &challenge, uns
 
     Selection result;
     if (sacrifice) {
-        auto kin = selectKin(parents, sacrifices, people, comparisonMethod, generator);
+        auto kin = selectKin(parents, sacrifices, people, comparisonMethod, generator, altruism);
         result.altruism = AltruismCounts{parents.size(), sacrifices.size(), kin.size()};
         parents = std::move(kin);
     }

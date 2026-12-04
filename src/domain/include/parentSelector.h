@@ -5,6 +5,8 @@
 #include <optional>
 #include <vector>
 
+#include "altruismSettings.h"
+
 namespace BS {
 
 class Challenge;
@@ -31,7 +33,8 @@ public:
 
     // Returns genomes in descending fitness order. Kinship can include a genome more than once.
     Selection select(const Challenge &challenge, unsigned generation,
-                     GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator) const;
+                     GenomeComparisonMethod comparisonMethod, RandomUintGenerator &generator,
+                     const AltruismSettings &altruism = {}) const;
 
 private:
     const Grid &grid;

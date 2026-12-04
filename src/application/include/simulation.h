@@ -1,5 +1,6 @@
 #pragma once
 
+#include <exception>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -32,6 +33,8 @@ private:
     void stepIndividual(Individual &individual, unsigned simStep, RandomUintGenerator &generator);
     void endOfStep(unsigned simStep, unsigned generation, RandomUintGenerator &generator);
     void endOfGeneration(unsigned generation);
+    void advanceGeneration(unsigned &generation, unsigned murderCount, RandomUintGenerator &generator,
+                           std::exception_ptr &generationError);
     bool shouldSaveVideo(unsigned generation) const;
 
     void buildPopulation(RandomUintGenerator &generator,

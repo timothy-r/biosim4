@@ -187,6 +187,37 @@ unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCoun
 }
 
 
+void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, RandomUintGenerator &generator,
+                                    std::exception_ptr &generationError)
+{
+    // Finish output with the outgoing settings before applying the next generation's configuration.
+    endOfGeneration(generation);
+
+    const unsigned nextGeneration = generation + 1;
+    if (paramManager.reloadFromConfigFile(nextGeneration, people)) {
+        videoSchedule.recordScheduledChange(nextGeneration);
+    }
+
+    try {
+        const auto survivors = spawnNewGeneration(generation, murderCount, generator);
+        if (survivors == 0) {
+            videoSchedule.reset();
+            generation = 0;
+            return;
+        }
+
+        if (generation % params.genomeAnalysisStride == 0) {
+            output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
+        }
+        generation = nextGeneration;
+    } catch (const std::invalid_argument &) {
+        // Leave the OpenMP region before propagating an invalid generation configuration.
+        generationError = std::current_exception();
+        runMode = RunMode::ABORT;
+    }
+}
+
+
 /********************************************************************************
 Start of simulator
 
@@ -266,26 +297,7 @@ void Simulation::run(int argc, char **argv)
 
             #pragma omp single
             {
-                endOfGeneration(generation);
-                if (paramManager.reloadFromConfigFile(generation + 1, people)) {
-                    videoSchedule.recordScheduledChange(generation + 1);
-                }
-                try {
-                    unsigned numberSurvivors = spawnNewGeneration(generation, murderCount, generator);
-                    if (numberSurvivors > 0 && (generation % params.genomeAnalysisStride == 0)) {
-                        output.displaySampleGenomes(people, params.population, params.displaySampleGenomes);
-                    }
-                    if (numberSurvivors == 0) {
-                        videoSchedule.reset();
-                        generation = 0;  // start over
-                    } else {
-                        ++generation;
-                    }
-                } catch (const std::invalid_argument &) {
-                    // Leave the OpenMP region before propagating an invalid generation configuration.
-                    generationError = std::current_exception();
-                    runMode = RunMode::ABORT;
-                }
+                advanceGeneration(generation, murderCount, generator, generationError);
             }
         }
     }

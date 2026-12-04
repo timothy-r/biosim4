@@ -7,6 +7,12 @@
 namespace BS
 {
     
+    enum class GenomeComparisonMethod : unsigned {
+        JaroWinkler = 0,
+        HammingBits = 1,
+        HammingBytes = 2,
+    };
+
     class Genome {
 
         public:
@@ -19,6 +25,9 @@ namespace BS
             size_t size() const;
             bool empty() const;
             
+            float similarity(const std::shared_ptr<Genome> &other,
+                             GenomeComparisonMethod method) const;
+
             float jaroWinklerDistance(const std::shared_ptr<Genome> other) const;
             float hammingDistanceBytes(const std::shared_ptr<Genome> other) const;
             float hammingDistanceBits(const std::shared_ptr<Genome> other) const;

@@ -46,16 +46,16 @@ invoked, it will read parameters from a config file named biosim4.ini by default
 config file can be specified on the command line.
 
 The simulator will then configure a 2D arena where the creatures live. Class Grid (see grid.h and grid.cpp)
-contains a 2D array of 16-bit indexes, where each nonzero index refers to a specific individual in class Peeps (see below).
+contains a 2D array of 16-bit indexes, where each nonzero index refers to a specific individual in class People (see below).
 Zero values in Grid indicate empty locations. Class Grid does not know anything else about the world; it only
 stores indexes to represent who lives where.
 
-The population of creatures is stored in class Peeps (see peeps.h and peeps.cpp). Class Peeps contains
+The population of creatures is stored in class People (see people.h and people.cpp). Class People contains
 all the individuals in the simulation, stored as instances of struct Indiv in a std::vector container.
-The indexes in class Grid are indexes into the vector of individuals in class Peeps. Class Peeps keeps a
+The indexes in class Grid are indexes into the vector of individuals in class People. Class People keeps a
 container of struct Indiv, but otherwise does not know anything about the internal workings of individuals.
 
-Each individual is represented by an instance of struct Indiv (see indiv.h and indiv.cpp). Struct Indiv
+Each individual is represented by an instance of class Individual (see individual.h and individual.cpp). The class
 contains an individual's genome, its corresponding neural net brain, and a redundant copy of the individual's
 X,Y location in the 2D grid. It also contains a few other parameters for the individual, such as its
 "responsiveness" level, oscillator period, age, and other personal parameters. Struct Indiv knows how
@@ -109,20 +109,20 @@ possible action output neuron.
 <a name="MainProgramLoop"></a>
 ### Main program loop
 
-The simulator starts with a call to simulator() in simulator.cpp. After initializing the
+The simulator starts with a call to `Simulation::run()` in `src/application/src/simulation.cpp`. After initializing the
 world, the simulator executes three nested loops: the outer loop for each generation,
 an inner loop for each simulator step within the generation, and an innermost loop for
 each individual in the population. The innermost loop is thread-safe so that it can
 be parallelized by OpenMP.
 
-At the end of each simulator step, a call is made to endOfSimStep() in single-thread
-mode (see endOfSimStep.cpp) to create a video frame representing the locations of all
+At the end of each simulator step, the simulator calls `Simulation::endOfStep()` in single-thread
+mode (see `src/application/src/simulation.cpp`) to create a video frame representing the locations of all
 the individuals at the end of the simulator step. The video frame is pushed on to a
 stack to be converted to a movie later. Also some housekeeping may be done for certain
-selection scenarios.  See the comments in endOfSimStep.cpp for more information.
+selection scenarios.  See the comments on `Simulation::endOfStep()` for more information.
 
-At the end of each generation, a call is made to endOfGeneration() in single-thread
-mode (see endOfGeneration.cpp) to create a video from the saved video frames.
+At the end of each generation, the simulator calls `Simulation::endOfGeneration()` in single-thread
+mode (see `src/application/src/simulation.cpp`) to create a video from the saved video frames.
 Also a new graph might be generated showing the progress of the simulation. See
 endOfGeneraton.cpp for more information.
 
@@ -133,8 +133,7 @@ See the YouTube video (link above) for a description of the sensory inputs and a
 outputs. Each sensory input and each action output is a neuron in the individual's
 neural net brain.
 
-The header file sensors-actions.h contains enum Sensor which enumerates all the possible sensory
-inputs and enum Action which enumerates all the possible action outputs.
+The domain headers `sensor.h` and `action.h` define the `Sensor` and `Action` enums.
 In enum Sensor, all the sensory inputs before the enumerant NUM_SENSES will
 be compiled into the executable, and all action outputs before NUM_ACTIONS
 will be compiled. By rearranging the enumerants in those enums, you can select
@@ -162,7 +161,7 @@ for examples. Also see basicTypes.h for more information.
 ### Pheromones
 
 A simple system is used to simulate pheromones emitted by the individuals. Pheromones
-are called "signals" in simulator-speak (see signals.h and signals.cpp). Struct Signals
+are called "signals" in simulator-speak (see signals.h and signals.cpp). Class Signals
 holds a single layer that overlays the 2D world in class Grid. Each location can contain
 a level of pheromone (there's only a single kind of pheromone supported at present). The
 pheromone level at any grid location is stored as an unsigned 8-bit integer, where zero means no
@@ -348,8 +347,8 @@ during the simulation run. Also see the parameter named updateGraphLogStride in 
 tools/graph-nnet.py takes a text file (hardcoded name "net.txt") and generates a neural net
 connection diagram using igraph. The file net.txt contains an encoded form of one genome, and
 must be the same format as the files
-generated by displaySampleGenomes() in src/analysis.cpp which is called by simulator() in
-src/simulator.cpp. The genome output is printed to stdout automatically
+generated by displaySampleGenomes() in src/analysis.cpp which is called by `Simulation::run()` in
+`src/application/src/simulation.cpp`. The genome output is printed to stdout automatically
 if the parameter named "displaySampleGenomes" is set to nonzero in the config file.
 An individual genome can be copied from that output stream and renamed "net.txt" in order to run
 graph-nnet.py.

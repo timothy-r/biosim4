@@ -21,35 +21,24 @@ set(
     ../src/common/test/test_gridBuilder.cpp
     ../src/common/test/test_layer.cpp
     ../src/common/test/test_gridCircle.cpp
+    ../src/common/test/test_random.cpp
     
-    ../src/common/src/polar.cpp
-    ../src/common/src/coord.cpp 
-    ../src/common/src/dir.cpp
-    ../src/common/src/column.cpp
-    ../src/common/src/layer.cpp
-    ../src/common/src/gridCircle.cpp
-    ../src/common/src/gridRectangle.cpp
-    ../src/common/src/grid.cpp
-    ../src/common/src/createGridBarrierVisitor.cpp
-    ../src/common/src/gridShapeFactory.cpp
-    ../src/common/src/gridBuilder.cpp
-    ../src/common/src/gridShape.cpp
-    ../src/common/src/gridLocationVisitor.cpp 
-    
-    ../src/random.cpp
-    
-
-    ../src/domain/src/gene.cpp
-    ../src/domain/src/connectionList.cpp
-    ../src/domain/src/genomeBuilder.cpp
-    ../src/domain/src/genome.cpp
+    test_generation.cpp
+    ../src/application/test/test_application.cpp
+    ../src/presentation/test/test_presentation.cpp
 
     ../src/domain/test/test_helper.cpp
     ../src/domain/test/test_gene.cpp
     ../src/domain/test/test_connectionList.cpp
+    ../src/domain/test/test_executeActions.cpp
     ../src/domain/test/test_neuralNet.cpp
     ../src/domain/test/test_genomeBuilder.cpp
     ../src/domain/test/test_genome.cpp
+    ../src/domain/test/test_individual.cpp
+    ../src/domain/test/test_individualSensorContext.cpp
+    ../src/domain/test/test_individualBuilder.cpp
+    ../src/domain/test/test_people.cpp
+    ../src/domain/test/test_signals.cpp
 
     )
 
@@ -65,17 +54,15 @@ include(FetchContent)
 FetchContent_Declare(
   Catch2
   GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-  GIT_TAG        v3.0.1 # or a later release
+  GIT_TAG        v3.16.0
 )
 
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(${exe_name} ${sources})
+find_package(OpenCV REQUIRED COMPONENTS core videoio)
 
-target_link_libraries(
-    ${exe_name}
-    PRIVATE 
-    Catch2::Catch2WithMain
-)
+add_executable(${exe_name} ${sources})
+target_include_directories(${exe_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(${exe_name} PRIVATE biosim4_presentation Catch2::Catch2WithMain ${OpenCV_LIBS})
 
 install(TARGETS ${exe_name} DESTINATION bin)

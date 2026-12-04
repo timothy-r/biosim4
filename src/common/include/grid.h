@@ -16,7 +16,7 @@ namespace BS {
 
     // Grid is a somewhat dumb 2D container of unsigned 16-bit values.
     // Grid understands that the elements are either EMPTY, BARRIER, or
-    // otherwise an index value into the peeps container.
+    // otherwise an index value into the people container.
     // The elements are allocated and cleared to EMPTY in the ctor.
     // Prefer .at() and .set() for random element access. Or use Grid[x][y]
     // for direct access where the y index is the inner loop.
@@ -39,6 +39,9 @@ namespace BS {
 
             bool isInBounds(int16_t x, uint16_t y) const;
             bool isInBounds(Coord loc) const;
+
+            // Visits in-bounds cells within radius, including the center when in bounds.
+            void visitNeighborhood(Coord center, float radius, const std::function<void(Coord)> &visit) const;
             bool isEmptyAt(Coord loc) const;
             bool isBarrierAt(Coord loc) const;
 
@@ -95,8 +98,6 @@ namespace BS {
             std::vector<Coord> barrierLocations;
             std::vector<Coord> barrierCenters;
     };
-
-    extern void unitTestGridVisitNeighborhood();
 
 } // end namespace BS
 

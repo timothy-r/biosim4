@@ -1,0 +1,9 @@
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+
+add_library(biosim4_application
+    src/paramManager.cpp
+    src/simulation.cpp
+)
+target_include_directories(biosim4_application PUBLIC include)
+target_compile_options(biosim4_application PRIVATE -O3 -Wall -fexceptions)
+target_link_libraries(biosim4_application PUBLIC biosim4_domain PRIVATE OpenMP::OpenMP_CXX)

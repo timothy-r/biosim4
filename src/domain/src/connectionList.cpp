@@ -1,6 +1,8 @@
 #include <cassert>
 
+#include "../include/action.h"
 #include "../include/connectionList.h"
+#include "../include/sensor.h"
 
 namespace BS
 {

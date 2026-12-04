@@ -4,6 +4,21 @@
 
 namespace BS
 {
+    float Genome::similarity(const std::shared_ptr<Genome> &other,
+                             GenomeComparisonMethod method) const
+    {
+        switch (method) {
+        case GenomeComparisonMethod::JaroWinkler:
+            return jaroWinklerDistance(other);
+        case GenomeComparisonMethod::HammingBits:
+            return hammingDistanceBits(other);
+        case GenomeComparisonMethod::HammingBytes:
+            return hammingDistanceBytes(other);
+        }
+        assert(false);
+        return 0.0f;
+    }
+
     /**
      * Adds a new Gene
     */

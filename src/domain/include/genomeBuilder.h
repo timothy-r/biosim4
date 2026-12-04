@@ -2,7 +2,7 @@
 
 #include <memory>
 #include "./genome.h"
-#include "../../random.h"
+#include "../../common/include/random.h"
 
 namespace BS
 {

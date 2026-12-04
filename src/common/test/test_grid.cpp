@@ -10,6 +10,56 @@
 
 namespace BS {
 
+    TEST_CASE("Grid visits exactly the cells inside a circular neighborhood", "[Grid]")
+    {
+        Grid grid;
+        grid.init(0, 7, 5);
+        std::vector<Coord> visited;
+        const auto record = [&visited](Coord cell) { visited.push_back(cell); };
+
+        SECTION("Radius one includes the center and four orthogonal neighbors")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 1.0f, record);
+            const std::vector<Coord> expected{{2, 2}, {3, 1}, {3, 2}, {3, 3}, {4, 2}};
+            CHECK(visited == expected);
+        }
+        SECTION("Radius 1.4 excludes diagonals")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 1.4f, record);
+            const std::vector<Coord> expected{{2, 2}, {3, 1}, {3, 2}, {3, 3}, {4, 2}};
+            CHECK(visited == expected);
+        }
+        SECTION("Radius one and a half also includes diagonals")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 1.5f, record);
+            const std::vector<Coord> expected{
+                {2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}, {4, 1}, {4, 2}, {4, 3},
+            };
+            CHECK(visited == expected);
+        }
+        SECTION("Radius two includes cells exactly two steps away")
+        {
+            grid.visitNeighborhood(Coord{3, 2}, 2.0f, record);
+            const std::vector<Coord> expected{
+                {1, 2}, {2, 1}, {2, 2}, {2, 3}, {3, 0}, {3, 1}, {3, 2},
+                {3, 3}, {3, 4}, {4, 1}, {4, 2}, {4, 3}, {5, 2},
+            };
+            CHECK(visited == expected);
+        }
+        SECTION("The top-right corner clips both axes")
+        {
+            grid.visitNeighborhood(Coord{6, 4}, 1.5f, record);
+            const std::vector<Coord> expected{{5, 3}, {5, 4}, {6, 3}, {6, 4}};
+            CHECK(visited == expected);
+        }
+        SECTION("The origin clips cells with negative coordinates")
+        {
+            grid.visitNeighborhood(Coord{0, 0}, 1.0f, record);
+            const std::vector<Coord> expected{{0, 0}, {0, 1}, {1, 0}};
+            CHECK(visited == expected);
+        }
+    }
+
     TEST_CASE("TestGridSizes","[Grid]") {
         
         Grid g = Grid();
@@ -313,4 +363,72 @@ TEST_CASE("TestGridIsInBounds","[Grid]") {
         
         CHECK_FALSE(g.hasLayer(10));
     }
-}
+
+    TEST_CASE("A long barrier probe skips occupied cells", "[Grid][GridProbe]")
+    {
+        Grid grid;
+        grid.init(0, 8, 4);
+        REQUIRE(grid.set({2, 1}, 1));
+        REQUIRE(grid.setBarrier({4, 1}));
+
+        CHECK(grid.longProbeBarrierFwd({1, 1}, Dir{Compass::E}, 6) == 2);
+        CHECK(grid.longProbeBarrierFwd({3, 1}, Dir{Compass::E}, 6) == 0);
+        CHECK(grid.longProbeBarrierFwd({1, 1}, Dir{Compass::E}, 2) == 2);
+    }
+
+    TEST_CASE("Population probes stop at the first agent", "[Grid][GridProbe]")
+    {
+        Grid grid;
+        grid.init(0, 8, 4);
+        REQUIRE(grid.set({4, 1}, 1));
+        REQUIRE(grid.set({6, 1}, 2));
+
+        CHECK(grid.longProbePopulationFwd({1, 1}, Dir{Compass::E}, 6) == 2);
+        CHECK(grid.longProbePopulationFwd({3, 1}, Dir{Compass::E}, 6) == 0);
+    }
+
+    TEST_CASE("Population probes return full range when blocked or facing out of bounds", "[Grid][GridProbe]")
+    {
+        Grid grid;
+        grid.init(0, 8, 4);
+        REQUIRE(grid.setBarrier({3, 1}));
+        REQUIRE(grid.set({4, 1}, 1));
+
+        CHECK(grid.longProbePopulationFwd({1, 1}, Dir{Compass::E}, 6) == 6);
+        CHECK(grid.longProbePopulationFwd({0, 1}, Dir{Compass::W}, 6) == 6);
+        CHECK(grid.longProbeBarrierFwd({0, 1}, Dir{Compass::W}, 6) == 6);
+    }
+
+    TEST_CASE("Short barrier probes distinguish opposite directions and ignore agents", "[Grid][GridProbe]")
+    {
+        Grid grid;
+        grid.init(0, 9, 4);
+        REQUIRE(grid.setBarrier({5, 1}));
+        REQUIRE(grid.set({3, 1}, 1));
+
+        CHECK(grid.getShortProbeBarrierDistance({4, 1}, Dir{Compass::E}, 3) == 0.0f);
+        CHECK(grid.getShortProbeBarrierDistance({4, 1}, Dir{Compass::W}, 3) == 1.0f);
+        CHECK(grid.getShortProbeBarrierDistance({4, 2}, Dir{Compass::E}, 3) == 0.5f);
+    }
+
+    TEST_CASE("Reinitializing a Grid clears occupants, signals, and barrier metadata", "[Grid]")
+    {
+        Grid grid;
+        grid.init(2, 8, 4);
+        REQUIRE(grid.setBarrier({7, 3}));
+        REQUIRE(grid.addBarrierCenter({7, 3}));
+        REQUIRE(grid.set({0, 0}, 1));
+        grid.incrementLayer(0, {0, 0});
+
+        grid.init(1, 3, 5);
+
+        CHECK(grid.sizeX() == 3);
+        CHECK(grid.sizeY() == 5);
+        CHECK(grid.isEmptyAt({0, 0}));
+        CHECK(grid.getLayerMagnitude(0, {0, 0}) == 0);
+        CHECK_FALSE(grid.hasLayer(1));
+        CHECK(grid.getBarrierLocations().empty());
+        CHECK(grid.getBarrierCenters().empty());
+    }
+
+} // namespace BS

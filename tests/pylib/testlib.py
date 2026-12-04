@@ -253,7 +253,7 @@ def readLog(results_log):
             'generation' : int(reslist[0]),
             'survivors' : int(reslist[1]),
             'diversity' : float(reslist[2]),
-            'genomeSize' : int(reslist[3]),
+            'genomeSize' : float(reslist[3]),
             'kills' : int(reslist[4])
         }
         return resdict
@@ -268,7 +268,7 @@ def resultsAnalysis(thisconfig, testname, results_log, adjust=False):
         result-survivors-max = int
         result-diversity-min = float
         result-diversity-max = float
-        result-genomesize = int
+        result-genomesize = float
         result-kills = int
         """
     

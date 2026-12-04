@@ -1,6 +1,6 @@
 #include "../include/grid.h"
 #include "../include/gridBuilder.h"
-#include "../../random.h"
+#include "../include/random.h"
 #include "omp.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -77,6 +77,41 @@ namespace BS {
         b.createBarrier(g, GridBuilder::barrierType::random_vertical_bar);
 
         CHECK_FALSE(g.getBarrierLocations().empty());
+    }
+
+    TEST_CASE("Random vertical barriers fit smaller rectangular grids", "[GridBuilder][RandomBarrier]")
+    {
+        uint16_t width = 32;
+        uint16_t height = 64;
+        SECTION("The width is below the original placement margin") {}
+        SECTION("The height is below the original placement margin")
+        {
+            width = 64;
+            height = 32;
+        }
+        SECTION("The grid has only two rows and two columns")
+        {
+            width = 2;
+            height = 2;
+        }
+
+        Grid grid;
+        grid.init(0, width, height);
+        RandomUintGenerator generator;
+        generator.initialize(true, 12345);
+        GridBuilder builder(generator);
+        for (unsigned iteration = 0; iteration < 4; ++iteration) {
+            builder.createBarrier(grid, GridBuilder::barrierType::random_vertical_bar);
+
+            const auto &cells = grid.getBarrierLocations();
+            REQUIRE(cells.size() == 2U * (height / 2 + 1));
+            CHECK(cells.back().x == cells.front().x + 1);
+            CHECK(cells.back().y == cells.front().y + height / 2);
+            for (const Coord cell : cells) {
+                CHECK(grid.isInBounds(cell));
+                CHECK(grid.isBarrierAt(cell));
+            }
+        }
     }
 
     TEST_CASE("TestBuildHorizontalBar","[GridBuilder]") {

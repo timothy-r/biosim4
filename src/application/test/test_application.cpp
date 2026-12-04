@@ -1,0 +1,727 @@
+#include "paramManager.h"
+#include "simulation.h"
+#include "simulationOutput.h"
+#include "support/temporaryDirectory.h"
+
+#include <cstddef>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+namespace BS {
+namespace {
+
+class ConfigFixture {
+    Test::TemporaryDirectory directory{"biosim4-application-"};
+
+public:
+    void writeConfig(std::string_view contents) const
+    {
+        std::ofstream file(config);
+        file << contents;
+        file.close();
+        REQUIRE(file.good());
+    }
+
+    void run(Simulation &simulation) const
+    {
+        std::string program = "biosim4";
+        std::string filename = config;
+        char *argv[] = {program.data(), filename.data(), nullptr};
+        simulation.run(2, argv);
+    }
+
+    std::string config = (directory.path() / "test.ini").string();
+};
+
+TEST_CASE("ParamManager initializes the simulation defaults", "[Application][ParamManager]")
+{
+    ParamManager manager;
+    const Params &params = manager.getParamRef();
+    manager.setDefaults();
+
+    CHECK(params.sizeX == 128);
+    CHECK(params.sizeY == 128);
+    CHECK(params.population == 3000);
+    CHECK(params.stepsPerGeneration == 300);
+    CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
+    CHECK(params.genomeAnalysisStride == params.videoStride);
+    CHECK(params.updateGraphLogStride == params.videoStride);
+    CHECK_FALSE(params.deterministic);
+    CHECK(params.parameterChangeGenerationNumber == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager reads configuration values and preserves unspecified defaults",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        # Comments and blank lines are allowed.
+        SiZeX = 24
+        population = 32  # agents
+        pointMutationRate = 0.125
+        deterministic = true
+        saveVideo = 0
+        logDir = ./test-logs/
+        videoStride = 7
+        genomeAnalysisStride = videoStride
+        updateGraphLogStride = videoStride
+        genomeComparisonMethod = 2
+    )ini");
+
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    const Params &params = manager.getParamRef();
+
+    CHECK(params.sizeX == 24);
+    CHECK(params.sizeY == 128);
+    CHECK(params.population == 32);
+    CHECK(params.pointMutationRate == 0.125);
+    CHECK(params.deterministic);
+    CHECK_FALSE(params.saveVideo);
+    CHECK(params.logDir == "./test-logs/");
+    CHECK(params.videoStride == 7);
+    CHECK(params.genomeAnalysisStride == 7);
+    CHECK(params.updateGraphLogStride == 7);
+    CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBytes);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps valid settings when later values are invalid",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        sizeX = 24
+        sizeX = 1
+        numThreads = 2
+        numThreads = 0
+        pointMutationRate = 0.125
+        pointMutationRate = 1.25
+        saveVideo = false
+        saveVideo = maybe
+        unknownSetting = 9
+        RNGSeed = 456
+    )ini");
+
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    const Params &params = manager.getParamRef();
+
+    CHECK(params.sizeX == 24);
+    CHECK(params.numThreads == 2);
+    CHECK(params.pointMutationRate == 0.125);
+    CHECK_FALSE(params.saveVideo);
+    CHECK(params.RNGSeed == 456);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager keeps its settings when the config file is missing",
+                 "[Application][ParamManager]")
+{
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    CHECK_NOTHROW(manager.updateFromConfigFile(0));
+    CHECK(manager.getParamRef().population == 3000);
+    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager activates overrides at their configured generation",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        responsiveness = 0.5
+        responsiveness@2 = 0.25
+        responsiveness@4 = 0.75
+        responsiveness@invalid = 1
+    )ini");
+
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    const Params &params = manager.getParamRef();
+
+    manager.updateFromConfigFile(1);
+    CHECK(params.responsiveness == 0.5f);
+    CHECK(params.parameterChangeGenerationNumber == 0);
+
+    manager.updateFromConfigFile(2);
+    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.parameterChangeGenerationNumber == 2);
+
+    manager.updateFromConfigFile(3);
+    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.parameterChangeGenerationNumber == 2);
+
+    manager.updateFromConfigFile(4);
+    CHECK(params.responsiveness == 0.75f);
+    CHECK(params.parameterChangeGenerationNumber == 4);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager reads edits to the registered config file",
+                 "[Application][ParamManager]")
+{
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    const Params &params = manager.getParamRef();
+
+    writeConfig("responsiveness = 0.25\nvideoStride = 4\n");
+    manager.updateFromConfigFile(0);
+    CHECK(params.responsiveness == 0.25f);
+    CHECK(params.videoStride == 4);
+
+    writeConfig("responsiveness = 0.75\n");
+    manager.updateFromConfigFile(1);
+    CHECK(params.responsiveness == 0.75f);
+    CHECK(params.videoStride == 4);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager ignores empty settings and lines without an assignment",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        population = 31
+        population =
+        sizeX = # missing value
+        not a setting
+        saveVideo = false
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
+    CHECK(manager.getParamRef().population == 31);
+    CHECK(manager.getParamRef().sizeX == 128);
+    CHECK_FALSE(manager.getParamRef().saveVideo);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager accepts the largest RNG seed and rejects overflowing values",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        RNGSeed = 4294967295
+        RNGSeed = 4294967296
+        population = 99999999999999999999999999999
+        numThreads = 1
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(0));
+    CHECK(manager.getParamRef().RNGSeed == RANDOM_UINT_MAX);
+    CHECK(manager.getParamRef().population == 3000);
+    CHECK(manager.getParamRef().numThreads == 1);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager rejects empty or overflowing generation qualifiers",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        responsiveness = 0.25
+        responsiveness@ = 0.5
+        responsiveness@4294967297 = 1
+        responsiveness@99999999999999999999999999999 = 1
+        responsiveness@2 = 0.75
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(1));
+    CHECK(manager.getParamRef().responsiveness == 0.25f);
+    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 0);
+    REQUIRE_NOTHROW(manager.updateFromConfigFile(2));
+    CHECK(manager.getParamRef().responsiveness == 0.75f);
+    CHECK(manager.getParamRef().parameterChangeGenerationNumber == 2);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "ParamManager supports decimal and scientific rate values without accepting junk",
+                 "[Application][ParamManager]")
+{
+    writeConfig(R"ini(
+        pointMutationRate = 2.5e-1
+        pointMutationRate = 0.5suffix
+        deletionRatio = 0.625
+        geneInsertionDeletionRate = 0
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+
+    CHECK(manager.getParamRef().pointMutationRate == 0.25);
+    CHECK(manager.getParamRef().deletionRatio == 0.625);
+    CHECK(manager.getParamRef().geneInsertionDeletionRate == 0.0);
+}
+
+class RecordingOutput final : public SimulationOutput {
+public:
+    using StepAndGeneration = std::pair<unsigned, unsigned>;
+    using PopulationAndSampleCount = std::pair<unsigned, unsigned>;
+    using GraphUpdate = std::pair<std::size_t, std::string>;
+
+    struct Epoch {
+        unsigned generation;
+        unsigned survivors;
+        unsigned deaths;
+        unsigned firstIndividualAge;
+        unsigned population;
+        unsigned challenge;
+        GenomeComparisonMethod comparisonMethod;
+        bool mixedGenomeLengths;
+        float geneticDiversity;
+    };
+
+    void printSensorsActions() override { ++sensorActionReports; }
+
+    void startWorld(const Grid &grid, const People &, const Params &params) override
+    {
+        ++worldStarts;
+        worldWidth = grid.sizeX();
+        worldHeight = grid.sizeY();
+        initialPopulation = params.population;
+        graphCommand = params.graphLogUpdateCommand;
+    }
+
+    void reportInvalidSensorReading(Sensor, float) override {}
+
+    void saveVideoFrame(unsigned step, unsigned generation) override
+    {
+        frames.emplace_back(step, generation);
+    }
+
+    void saveGenerationVideo(unsigned generation) override { videos.push_back(generation); }
+
+    void updateGraphLog(const std::string &command) override
+    {
+        graphUpdates.emplace_back(epochs.size(), command);
+    }
+
+    void appendEpochLog(unsigned generation, unsigned survivors, unsigned deaths,
+                        const People &people, const Params &params, RandomUintGenerator &generator) override
+    {
+        const auto firstLength = people[1].genome->size();
+        bool mixedGenomeLengths = false;
+        for (unsigned index = 2; index <= params.population; ++index) {
+            mixedGenomeLengths |= (people[index].genome->size() != firstLength);
+        }
+        auto samplingGenerator = generator;
+        const auto diversity = people.geneticDiversity(params.genomeComparisonMethod, samplingGenerator);
+        epochs.push_back({generation, survivors, deaths, people[1].age, params.population,
+                          params.challenge, params.genomeComparisonMethod, mixedGenomeLengths, diversity});
+    }
+
+    void displaySampleGenomes(const People &, unsigned population, unsigned count) override
+    {
+        samples.emplace_back(population, count);
+    }
+
+    unsigned sensorActionReports = 0;
+    unsigned worldStarts = 0;
+    unsigned worldWidth = 0;
+    unsigned worldHeight = 0;
+    unsigned initialPopulation = 0;
+    std::vector<StepAndGeneration> frames;
+    std::vector<unsigned> videos;
+    std::string graphCommand;
+    std::vector<GraphUpdate> graphUpdates;
+    std::vector<Epoch> epochs;
+    std::vector<PopulationAndSampleCount> samples;
+};
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation reports its world and generations through SimulationOutput",
+                 "[Application][Simulation]")
+{
+    const std::string settings = R"ini(
+        sizeX = 16
+        sizeY = 12
+        population = 24
+        stepsPerGeneration = 2
+        maxGenerations = 4
+        numThreads = 1
+        deterministic = true
+        RNGSeed = 12345
+        # Migration distance admits every living individual with working neural wiring.
+        challenge = 7
+        pointMutationRate = 0
+        sexualReproduction = false
+        chooseParentsByFitness = false
+        videoStride = 2
+        videoSaveFirstFrames = 0
+        updateGraphLogStride = 3
+        genomeAnalysisStride = 2
+        displaySampleGenomes = 1
+    )ini";
+
+    bool optionalOutputEnabled = false;
+    SECTION("Video and graph output follow their configured schedules")
+    {
+        optionalOutputEnabled = true;
+    }
+    SECTION("Disabled video and graph output generate no callbacks")
+    {
+        optionalOutputEnabled = false;
+    }
+    writeConfig(settings + (optionalOutputEnabled
+        ? "\nsaveVideo = true\nupdateGraphLog = true\n"
+        : "\nsaveVideo = false\nupdateGraphLog = false\n"));
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    run(simulation);
+
+    CHECK(output.sensorActionReports == 1);
+    CHECK(output.worldStarts == 1);
+    CHECK(output.worldWidth == 16);
+    CHECK(output.worldHeight == 12);
+    CHECK(output.initialPopulation == 24);
+
+    REQUIRE(output.epochs.size() == 4);
+    for (unsigned generation = 0; generation < output.epochs.size(); ++generation) {
+        CAPTURE(generation);
+        const auto &epoch = output.epochs[generation];
+        CHECK(epoch.generation == generation);
+        CHECK(epoch.survivors > 0);
+        CHECK(epoch.survivors <= output.initialPopulation);
+        CHECK(epoch.deaths == 0);
+        CHECK(epoch.firstIndividualAge == 2);
+    }
+
+    const std::vector<RecordingOutput::PopulationAndSampleCount> expectedSamples{{24, 1}, {24, 1}, {24, 3}};
+    CHECK(output.samples == expectedSamples);
+
+    if (optionalOutputEnabled) {
+        const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{{0, 0}, {1, 0}, {0, 2}, {1, 2}};
+        CHECK(output.frames == expectedFrames);
+        CHECK(output.videos == std::vector<unsigned>{0, 2});
+        CHECK_FALSE(output.graphCommand.empty());
+        const std::vector<RecordingOutput::GraphUpdate> expectedGraphUpdates{
+            {0, output.graphCommand}, {1, output.graphCommand}, {3, output.graphCommand},
+        };
+        CHECK(output.graphUpdates == expectedGraphUpdates);
+    } else {
+        CHECK(output.frames.empty());
+        CHECK(output.videos.empty());
+        CHECK(output.graphUpdates.empty());
+    }
+}
+
+constexpr std::string_view regressionSettings = R"ini(
+    sizeX = 16
+    sizeY = 12
+    population = 24
+    stepsPerGeneration = 2
+    maxGenerations = 3
+    challenge = 7
+    numThreads = 1
+    deterministic = true
+    RNGSeed = 12345
+    saveVideo = false
+    updateGraphLog = false
+)ini";
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation ignores a scheduled population increase but applies safe reloads",
+                 "[Application][Simulation][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        population@1 = 100
+        sizeX@1 = 20
+        numThreads@1 = 4
+        stepsPerGeneration@1 = 3
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.worldStarts == 1);
+    CHECK(output.initialPopulation == 24);
+    CHECK(output.worldWidth == 16);
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs[0].firstIndividualAge == 2);
+    CHECK(output.epochs[1].firstIndividualAge == 3);
+    CHECK(output.epochs[2].firstIndividualAge == 3);
+    for (const auto &epoch : output.epochs) {
+        CAPTURE(epoch.generation);
+        CHECK(epoch.population == 24);
+        CHECK(epoch.survivors <= 24);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects variable genome lengths with Hamming before creating the world",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    std::string settings(regressionSettings);
+    SECTION("Hamming Bits with unequal initial lengths")
+    {
+        settings += "\ngenomeInitialLengthMin = 12\ngenomeInitialLengthMax = 16\n";
+    }
+    SECTION("Hamming Bytes with unequal initial lengths")
+    {
+        settings += "\ngenomeInitialLengthMin = 12\ngenomeInitialLengthMax = 16\ngenomeComparisonMethod = 2\n";
+    }
+    SECTION("Hamming Bits with length-changing mutations")
+    {
+        settings += "\ngeneInsertionDeletionRate = 0.25\n";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_AS(run(simulation), std::invalid_argument);
+    CHECK(output.worldStarts == 0);
+    CHECK(output.epochs.empty());
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation runs and reports diversity with Jaro-Winkler and mixed-length genomes",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        genomeInitialLengthMin = 12
+        genomeInitialLengthMax = 16
+        genomeComparisonMethod = 0
+        genomeComparisonMethod@1 = 1
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs.front().mixedGenomeLengths);
+    CHECK(output.epochs.front().geneticDiversity > 0.0f);
+    for (const auto &epoch : output.epochs) {
+        CAPTURE(epoch.generation);
+        CHECK(epoch.comparisonMethod == GenomeComparisonMethod::JaroWinkler);
+        CHECK(epoch.geneticDiversity >= 0.0f);
+        CHECK(epoch.geneticDiversity <= 1.0f);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A scheduled Hamming switch depends on the lengths of the existing genomes",
+                 "[Application][ParamManager][GenomeComparison][Reload]")
+{
+    writeConfig(R"ini(
+        population = 2
+        genomeComparisonMethod = 0
+        genomeComparisonMethod@1 = 1
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    manager.checkParameters();
+
+    Grid grid;
+    People people(grid);
+    people.init(manager.getParamRef().population);
+    people[1].genome = std::make_shared<Genome>();
+    people[2].genome = std::make_shared<Genome>();
+    const Gene gene{SENSOR, LOC_X, ACTION, MOVE_Y, 8192};
+    people[1].genome->add(gene);
+    people[2].genome->add(gene);
+
+    SECTION("An equal-length population can switch")
+    {
+        manager.reloadFromConfigFile(1, people);
+        CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
+    }
+    SECTION("A mixed-length population keeps Jaro-Winkler")
+    {
+        people[2].genome->add(gene);
+        manager.reloadFromConfigFile(1, people);
+        CHECK(manager.getParamRef().genomeComparisonMethod == GenomeComparisonMethod::JaroWinkler);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation can fill every available cell",
+                 "[Application][Simulation][Capacity]")
+{
+    std::string settings = std::string(regressionSettings) + "\nsizeX = 4\nsizeY = 4\n";
+    unsigned population = 16;
+    SECTION("All sixteen cells are available without barriers")
+    {
+        settings += "\nbarrierType = 0\npopulation = 16\n";
+    }
+    SECTION("A vertical barrier leaves ten cells available")
+    {
+        settings += "\nbarrierType = 1\npopulation = 10\n";
+        population = 10;
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.initialPopulation == population);
+    for (const auto &epoch : output.epochs) {
+        CHECK(epoch.population == population);
+        CHECK(epoch.survivors > 0);
+    }
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects an overfull initial world",
+                 "[Application][Simulation][Capacity]")
+{
+    std::string settings = std::string(regressionSettings) + "\nsizeX = 4\nsizeY = 4\n";
+    std::string error;
+    SECTION("The population exceeds the whole grid")
+    {
+        settings += "\nbarrierType = 0\npopulation = 17\n";
+        error = "Population 17 exceeds the 16 available cells";
+    }
+    SECTION("The population fits only if the barrier cells are counted")
+    {
+        settings += "\nbarrierType = 1\npopulation = 11\n";
+        error = "Population 11 exceeds the 10 available cells";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
+    CHECK(output.epochs.empty());
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A scheduled barrier can make the next generation too crowded",
+                 "[Application][Simulation][Capacity][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        sizeX = 4
+        sizeY = 4
+        population = 16
+        barrierType = 0
+        barrierType@1 = 1
+        numThreads = 4
+    )ini");
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(
+        "Population 16 exceeds the 10 available cells"));
+    REQUIRE(output.epochs.size() == 1);
+    CHECK(output.epochs.front().generation == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects zero signal layers before creating the world",
+                 "[Application][Simulation][Signals]")
+{
+    writeConfig(std::string(regressionSettings) + "\nsignalLayers = 0\n");
+    RecordingOutput output;
+    Simulation simulation(output);
+
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring("signalLayers must be at least 1"));
+    CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation rejects invalid genome settings before creating the world",
+                 "[Application][Simulation][GenomeComparison]")
+{
+    std::string settings(regressionSettings);
+    std::string error;
+    SECTION("The comparison method does not exist")
+    {
+        settings += "\ngenomeComparisonMethod = 99\n";
+        error = "genomeComparisonMethod must be 0";
+    }
+    SECTION("The initial genome length range is reversed")
+    {
+        settings += "\ngenomeComparisonMethod = 0\ngenomeInitialLengthMin = 16\ngenomeInitialLengthMax = 12\n";
+        error = "genomeInitialLengthMin must not exceed genomeInitialLengthMax";
+    }
+    SECTION("The initial length exceeds the genome length limit")
+    {
+        settings += "\ngenomeMaxLength = 23\n";
+        error = "genomeInitialLengthMax must not exceed genomeMaxLength";
+    }
+    writeConfig(settings);
+
+    RecordingOutput output;
+    Simulation simulation(output);
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring(error));
+    CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation reports an unknown challenge before creating the world",
+                 "[Application][Simulation][ChallengeConfig]")
+{
+    writeConfig(std::string(regressionSettings) + "\nchallenge = 99\n");
+    RecordingOutput output;
+    Simulation simulation(output);
+
+    CHECK_THROWS_WITH(run(simulation), Catch::Matchers::ContainsSubstring("Unsupported challenge 99"));
+    CHECK(output.worldStarts == 0);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Simulation keeps the active challenge when a scheduled challenge is invalid",
+                 "[Application][Simulation][ChallengeConfig][Reload]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        challenge@1 = 99
+        challenge@2 = 40
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    REQUIRE(output.epochs.size() == 3);
+    CHECK(output.epochs[0].challenge == 7);
+    CHECK(output.epochs[1].challenge == 40);
+    CHECK(output.epochs[2].challenge == 40);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A zero video window follows only the stride after a reload",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        videoStride = 2
+        videoSaveFirstFrames = 0
+        stepsPerGeneration@1 = 3
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    CHECK(output.videos == std::vector<unsigned>{0, 2});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
+        {0, 0}, {1, 0}, {0, 2}, {1, 2}, {2, 2},
+    };
+    CHECK(output.frames == expectedFrames);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "A positive video window includes startup and follows configuration changes",
+                 "[Application][Simulation][VideoSchedule]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        saveVideo = true
+        maxGenerations = 7
+        videoStride = 10
+        videoSaveFirstFrames = 1
+        stepsPerGeneration@4 = 3
+    )ini");
+    RecordingOutput output;
+    Simulation simulation(output);
+    REQUIRE_NOTHROW(run(simulation));
+
+    CHECK(output.videos == std::vector<unsigned>{0, 1, 4, 5});
+    const std::vector<RecordingOutput::StepAndGeneration> expectedFrames{
+        {0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 4}, {1, 4}, {2, 4}, {0, 5}, {1, 5}, {2, 5},
+    };
+    CHECK(output.frames == expectedFrames);
+}
+
+} // namespace
+} // namespace BS

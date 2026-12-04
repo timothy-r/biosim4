@@ -1,11 +1,19 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 #include "./gene.h"
+#include "action.h"
+#include "sensor.h"
 
 namespace BS
 {
+    constexpr float NEURON_MIN = -1.0;
+    constexpr float NEURON_MAX = 1.0;
+    constexpr float NEURON_RANGE = NEURON_MAX - NEURON_MIN;
+
     // An individual's "brain" is a neural net specified by a set
     // of Genes where each Gene specifies one connection in the neural net (see
     // Genome comments above). Each neuron has a single output which is
@@ -33,7 +41,7 @@ namespace BS
 
 
     struct NeuralNet {
-        
+
         std::vector<Gene> connections; // connections are equivalent to genes
 
         struct Neuron {
@@ -41,6 +49,10 @@ namespace BS
             bool driven;        // undriven neurons have fixed output values
         };
         std::vector<Neuron> neurons;
+
+        // Reads each sensor connection in order and retains neuron outputs for the next step.
+        std::array<float, Action::NUM_ACTIONS> feedForward(
+            const std::function<float(Sensor)> &readSensor);
     };
 
 }

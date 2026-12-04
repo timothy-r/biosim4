@@ -1,0 +1,29 @@
+#pragma once
+
+#include <string>
+
+#include "../../domain/include/sensor.h"
+
+namespace BS {
+
+class Grid;
+class People;
+struct Params;
+struct RandomUintGenerator;
+
+class SimulationOutput {
+public:
+    virtual ~SimulationOutput() noexcept = default;
+
+    virtual void printSensorsActions() = 0;
+    virtual void startWorld(const Grid &grid, const People &people, const Params &params) = 0;
+    virtual void reportInvalidSensorReading(Sensor sensor, float value) = 0;
+    virtual void saveVideoFrame(unsigned simStep, unsigned generation) = 0;
+    virtual void saveGenerationVideo(unsigned generation) = 0;
+    virtual void updateGraphLog(const std::string &command) = 0;
+    virtual void appendEpochLog(unsigned generation, unsigned survivors, unsigned murderCount,
+                                const People &people, const Params &params, RandomUintGenerator &generator) = 0;
+    virtual void displaySampleGenomes(const People &people, unsigned populationSize, unsigned count) = 0;
+};
+
+} // namespace BS

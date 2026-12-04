@@ -1,4 +1,4 @@
-[x] testing? Catch2? 
+[x] testing? Catch2?
 
 [] use the Grid instance as the source of world size, don't refer to the parameters x & y apart from instantiating the grid
 
@@ -6,9 +6,9 @@
 
 [x] move the static Dir::random8() method to a factory method - out of the Dir class
 
-    * pass the dir instance to the Indiv::initialise() method
+    * pass the dir instance to the Individual::initialise() method
         * instead of it calling Dir::random8()
-    
+
     * executeActions() Action::MOVE_RANDOM
         * use the dirRandom8() factory method
         * DONE
@@ -24,8 +24,8 @@
     * Polar (coordinate)
     * Grid? is this just a container?
         * move global functions in getSensor.cpp to Grid class
-        * createBarrier(Grid g, barrier_type) - move to a grid builder class 
-        
+        * createBarrier(Grid g, barrier_type) - move to a grid builder class
+
         * move visitNeighborhood to a GridVisitor class & interface
             * https://refactoring.guru/design-patterns/visitor?
             * GridVisitor v = BarrierCreatorVisitor(Grid g)
@@ -48,50 +48,50 @@
 * Declare class responsibilities and the domain model first
 * Find other domain models hidden in the procedural code
 
-    * Indiv(idual) - rename to full name?
+    [x] Individual
         * convert to a class
-        * create a IndivBuilder class
-        * move feedForward method to indiv.cpp
-        * Indiv::getSensor method to Peeps class?
-        * Indiv::createWiringFromGenome - move to a builder / factory?
-        * move Indiv::feedForward to be a NeuralNet class method?
+        * create an IndividualBuilder class
+        * move feedForward method to individual.cpp
+        * Individual::getSensor method to People class?
+        * Individual::createWiringFromGenome - move to a builder / factory?
+        * move Individual::feedForward to be a NeuralNet class method?
 
-    * Peeps - rename to Population?
+    [x] People
         * make into a wrapper around grid, pass grid instance to constructor
         * change
         if (grid.isInBounds(otherLoc) && grid.isOccupiedAt(otherLoc)) {
-                Indiv &indiv2 = peeps.getIndiv(otherLoc);
+                Individual &indiv2 = people.getIndividual(otherLoc);
         }
 
         * to
-            if peeps.hasIndiv(loc){
-                Indiv &indiv2 = peeps.getIndiv(loc);
+            if people.hasIndiv(loc){
+                Individual &indiv2 = people.getIndividual(loc);
             }
-        
-    * Gene 
-    * Genome - convert to a class
-    * Signals
-    * Sensor
-    * Actions
-    * genome-compare.cpp
-    * factory / builders of the domain
 
-* move executeActions() to be an Indiv class method
+    [x] Gene
+    [x] Genome - convert to a class
+    [x] Signals
+    [x] Sensor
+    [x] Actions
+    [x] genome-compare.cpp
+    [x] factory / builders of the domain
+
+* Apply internal actions in `Individual` and world actions through the domain `executeActions()` function.
 
 # application
+
+`src/application` builds `biosim4_application`. `Simulation` uses `SimulationOutput` to call reporting and video code.
 * classes / code
     * Simulator class
-    * endOfSimStep.cpp
-    * endOfGeneration.cpp
-    * executeActions.cpp
-    * main.cpp
+    * `Simulation::endOfStep()`
+    * `Simulation::endOfGeneration()`
     * Params class
-    * spawnNewGeneration.cpp
-        * convert to a world builder class - build grid, creates a population 
-    * survival-criteria.cpp?? 
+    * `Simulation::spawnNewGeneration()`
+        * convert to a world builder class - build grid, creates a population
+    * `Simulation::passedSurvivalCriterion()`
         * move the grid logic into Grid class, eg is a location inside a Grid area
         * the application code is the parts that decide how to calculate if an individual survives
-    
+
 
 * uses the domain for a specific application / demonstration of the domain model
 * instantiates the domain
@@ -101,25 +101,28 @@
 * save & load state?
 
 # presentation
-* Text 
+
+`src/presentation` builds `biosim4_presentation` and owns the OpenCV dependency. `src/main.cpp` wires the application and presentation together.
+
+* Text
 * image file
 * video file
 * real-time
 
-* code / classes    
+* code / classes
     * analysis.cpp
     * imageWriter.cpp - decouple from the biosim application
     * image / video generation
 
 
-# Gene 
+# Gene
 * convert to a class? add more methods at least
 
 * move Gene::makeRandomWeight to a Gene factory class, it's only used by makeRandomGene()
 * move makeRandomGenome() to Genome or Gene factory too
 
 * move genesMatch to Gene == operator?
-* move global Gene comparison methods to Gene 
+* move global Gene comparison methods to Gene
 
     * jaro_winkler_distance(g1, g2);
     * hammingDistanceBits(g1, g2);
@@ -127,26 +130,26 @@
 
 * move genomeSimilarity to Gene - remove the global p
 
-* move geneticDiversity to peeps 
+* move geneticDiversity to people
 
 # genome.cpp contains global procedural functions to operate on the Genome
 * make Genome into a class with this methods
 
-# Peeps & Grid
+# People & Grid
 
-* think about how Peeps interacts with Grid and Indiv
-* also how an Indiv behaviour is a combination of its position on the grid, its neural network & the pheremones, Indiv uses global Grid instance, should it have a reference?
+* think about how People interacts with Grid and Individual
+* also how an Individual behaviour is a combination of its position on the grid, its neural network & the pheremones, Individual uses global Grid instance, should it have a reference?
 
 * grid is used directly to understand the game area
 
-* spawnNewGeneration should be a Peeps method? or a builder class method?
+* `Simulation::spawnNewGeneration()` selects survivors and starts the next generation.
 
-* Peeps::drainMoveQueue
+* People::drainMoveQueue
 
 
-* rewrite 'Indiv move' as a Grid method? moving individuals must then be declared as a responsibility of Grid
+* rewrite 'Individual move' as a Grid method? moving individuals must then be declared as a responsibility of Grid
 
-bool Grid::moveIndiv(Indiv i, Coord newLoc)
+bool Grid::moveIndiv(Individual i, Coord newLoc)
 {
     if (isEmptyAt(newLoc)) {
         Dir moveDir = (newLoc - indiv.loc).asDir();
@@ -165,4 +168,4 @@ bool Grid::moveIndiv(Indiv i, Coord newLoc)
 
 [] How much has the presentation of the simulation affected the design of the domain?
 [] The Grid is the environment of the experiment, as such it's part of the domain, since the experiment takes place in an environment of Individuals with their neighbors
-* 
+*

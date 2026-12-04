@@ -1,9 +1,11 @@
 #include "../include/gridBuilder.h"
-#include "../../random.h"
+#include "../include/random.h"
 
 #include "../include/createGridBarrierVisitor.h"
 #include "../include/gridShape.h"
 #include "../include/gridShapeFactory.h"
+
+#include <algorithm>
 
 namespace BS {
 
@@ -39,24 +41,33 @@ namespace BS {
             }
                break;
 
-            /** 
-             * Vertical bar in random location
-             * TODO: must respect size of grid! change hard coded 20 value
-             * calculate from grid size x & y
-            */
+            // Fit a two-column random vertical bar entirely within the grid.
             case GridBuilder::barrierType::random_vertical_bar:
             {
-                int16_t minX = randomUint(20, g.sizeX() - 20);
-                int16_t maxX = minX + 1;
-                int16_t minY = randomUint(20, g.sizeY() / 2 - 20);
-                int16_t maxY = minY + g.sizeY() / 2;
+                const unsigned width = g.sizeX();
+                const unsigned height = g.sizeY();
+                if (width < 2 || height == 0) {
+                    break;
+                }
 
-                std::unique_ptr<GridShape> shape = GridShapeFactory::createGridRectangle(g, {minX, minY}, {maxX, maxY});
+                const unsigned halfHeight = height / 2;
+                const unsigned maxStartX = width - 2;
+                const unsigned maxStartY = height - 1 - halfHeight;
+                const unsigned horizontalMargin = std::min(20U, width / 2);
+                const unsigned verticalMargin = std::min(20U, halfHeight / 2);
+                const unsigned left = std::min(horizontalMargin, maxStartX);
+                const unsigned right = std::min(width - horizontalMargin, maxStartX);
+                const unsigned bottom = std::min(verticalMargin, maxStartY);
+                const unsigned top = std::min(halfHeight - verticalMargin, maxStartY);
+                const auto minX = static_cast<int16_t>(randomUint(left, right));
+                const auto minY = static_cast<int16_t>(randomUint(bottom, top));
+                const auto maxX = static_cast<int16_t>(minX + 1);
+                const auto maxY = static_cast<int16_t>(minY + halfHeight);
 
+                auto shape = GridShapeFactory::createGridRectangle(g, {minX, minY}, {maxX, maxY});
                 shape->accept(visitor);
-
-            }
                 break;
+            }
 
             // five blocks staggered
             case GridBuilder::barrierType::five_bars_staggered:

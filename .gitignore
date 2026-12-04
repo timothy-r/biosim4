@@ -6,3 +6,4 @@ DartConfiguration.tcl
 CMakeCache.txt
 *.cmake
 .vscode/*
+.DS_Store

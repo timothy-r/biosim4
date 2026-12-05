@@ -52,11 +52,7 @@ ParentSelector::Selection ParentSelector::select(const Challenge &challenge, uns
                                                  RandomUintGenerator &generator,
                                                  const AltruismSettings &altruism) const
 {
-    // The evaluated generation supplies parents for the next generation.
-    const auto offspringGeneration = static_cast<uint64_t>(generation) + 1;
-    const auto sacrifice = challenge.id() == Challenge::Altruism && offspringGeneration >= altruism.firstKinGeneration
-        ? Challenge::fromId(Challenge::AltruismSacrifice)
-        : std::nullopt;
+    const auto *sacrifice = challenge.sacrificeRule(generation, altruism);
 
     std::vector<ScoredParent> parents;
     std::vector<uint16_t> sacrifices;

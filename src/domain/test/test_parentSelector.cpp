@@ -29,9 +29,9 @@ TEST_CASE("Altruism keeps its random draw count even when there are no eligible 
         expected();
     }
 
-    const auto challenge = Challenge::fromId(Challenge::Altruism).value();
+    const auto challenge = Challenge::fromId(Challenge::Altruism);
     const auto selection = ParentSelector{grid, people}.select(
-        challenge, 11, GenomeComparisonMethod::HammingBits, generator);
+        *challenge, 11, GenomeComparisonMethod::HammingBits, generator);
     CHECK(selection.genomes.empty());
     REQUIRE(selection.altruism.has_value());
     CHECK(selection.altruism->eligible == 0);
@@ -65,7 +65,7 @@ protected:
     ParentSelector::Selection select(Challenge::Id id, unsigned generation, const AltruismSettings &settings = {})
     {
         return ParentSelector{grid, people}.select(
-            Challenge::fromId(id).value(), generation, GenomeComparisonMethod::HammingBits, generator, settings);
+            *Challenge::fromId(id), generation, GenomeComparisonMethod::HammingBits, generator, settings);
     }
 
     Grid grid;

@@ -11,4 +11,10 @@ FILE(GLOB sources ./src/*.cpp)
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 add_library(${lib_name} ${sources})
+target_sources(${lib_name} PRIVATE
+    src/challenges/areaChallenges.cpp
+    src/challenges/neighborhoodChallenges.cpp
+    src/challenges/stepChallenges.cpp
+    src/challenges/altruismChallenge.cpp
+)
 target_link_libraries(${lib_name} PUBLIC biosim4_common PRIVATE OpenMP::OpenMP_CXX)

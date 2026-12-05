@@ -380,7 +380,7 @@ bool hasUniformGenomeLength(const People &people, unsigned population)
 
 void ParamManager::checkParameters() const
 {
-    if (!Challenge::fromId(privParams.challenge)) {
+    if (!Challenge::supports(privParams.challenge)) {
         throw std::invalid_argument("Unsupported challenge " + std::to_string(privParams.challenge) + ".");
     }
     if (privParams.startup.signalLayers == 0) {
@@ -407,7 +407,7 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
         std::cerr << "Ignoring changes to startup-only settings.\n";
     }
 
-    if (!Challenge::fromId(privParams.challenge)) {
+    if (!Challenge::supports(privParams.challenge)) {
         std::cerr << "Ignoring unsupported challenge " << privParams.challenge
                   << "; continuing with challenge " << previous.challenge << ".\n";
         privParams.challenge = previous.challenge;

@@ -31,6 +31,7 @@ Simulation::Simulation(SimulationOutput &output) : output{output}
 
 void Simulation::initializeWorld()
 {
+    activeChallenge = Challenge::fromId(params.challenge);
     generators.resize(params.startup.numThreads);
     generators.front().initialize(params.startup.deterministic, params.startup.RNGSeed);
 
@@ -38,6 +39,15 @@ void Simulation::initializeWorld()
     signals.init(params.startup.signalLayers);
     people.init(params.startup.population);
     output.startWorld(grid, people);
+}
+
+bool Simulation::reloadSettings(unsigned generation)
+{
+    const auto scheduledChange = paramManager.reloadFromConfigFile(generation, people);
+    if (activeChallenge->id() != params.challenge) {
+        activeChallenge = Challenge::fromId(params.challenge);
+    }
+    return scheduledChange;
 }
 
 
@@ -104,7 +114,7 @@ mode to take care of several things:
 void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSettings &settings,
                            RandomUintGenerator &generator)
 {
-    settings.challenge.recordStep(people, grid, simStep, settings.stepsPerGeneration, generator);
+    activeChallenge->recordStep(people, grid, simStep, settings.stepsPerGeneration, generator);
 
     people.drainDeathQueue();
     people.drainMoveQueue();
@@ -113,6 +123,7 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
     if (settings.recordVideo) {
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
+    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize);
 }
 
 
@@ -156,9 +167,8 @@ void Simulation::buildPopulation(RandomUintGenerator &generator,
 // Select parents after the step queues have been drained, report the epoch, and rebuild the world.
 unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator)
 {
-    const auto challenge = Challenge::fromId(params.challenge).value();
     const auto selection = ParentSelector{grid, people}.select(
-        challenge, generation, params.genomeComparisonMethod, generator);
+        *activeChallenge, generation, params.genomeComparisonMethod, generator, params.altruism);
     if (const auto &counts = selection.altruism) {
         std::cout << counts->eligible << " passed, " << counts->sacrificed << " sacrificed, "
                   << counts->saved << " saved" << std::endl;
@@ -193,11 +203,11 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
     endOfGeneration(generation);
 
     const unsigned nextGeneration = generation + 1;
-    if (paramManager.reloadFromConfigFile(nextGeneration, people)) {
-        videoSchedule.recordScheduledChange(nextGeneration);
-    }
 
     try {
+        if (reloadSettings(nextGeneration)) {
+            videoSchedule.recordScheduledChange(nextGeneration);
+        }
         const auto survivors = spawnNewGeneration(generation, murderCount, generator);
         if (survivors == 0) {
             videoSchedule.reset();
@@ -209,8 +219,8 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
             output.displaySampleGenomes(people, params.startup.population, params.displaySampleGenomes);
         }
         generation = nextGeneration;
-    } catch (const std::invalid_argument &) {
-        // Leave the OpenMP region before propagating an invalid generation configuration.
+    } catch (...) {
+        // Leave the OpenMP region before propagating errors from the generation transition.
         generationError = std::current_exception();
         runMode = RunMode::ABORT;
     }
@@ -227,7 +237,6 @@ Simulation::StepSettings Simulation::stepSettings(unsigned generation) const
         params.genomeComparisonMethod,
         params.responsivenessCurveKFactor,
         params.killEnable,
-        Challenge::fromId(params.challenge).value(),
         shouldSaveVideo(generation),
         params.displayScale,
         params.agentSize,
@@ -330,6 +339,7 @@ void Simulation::run(int argc, char **argv)
     }
     output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
 
+    output.finishRun();
     std::cout << "Simulator exit." << std::endl;
 
 }

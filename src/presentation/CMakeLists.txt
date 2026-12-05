@@ -6,6 +6,7 @@ find_package(ZLIB REQUIRED)
 add_library(biosim4_presentation
     src/analysis.cpp
     src/imageWriter.cpp
+    src/liveFramePublisher.cpp
     src/simulationPresentation.cpp
 )
 target_include_directories(biosim4_presentation

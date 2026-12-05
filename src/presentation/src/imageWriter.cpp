@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <iomanip>
 #include <mutex>
 #include <condition_variable>
@@ -11,12 +12,11 @@
 #define cimg_use_opencv 1
 #define cimg_display 0
 #include "CImg.h"
+#include <opencv2/imgcodecs.hpp>
 
 namespace BS {
 
-// Adds a rendered frame to this writer's video buffer.
-//
-void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
+static cimg_library::CImg<uint8_t> renderFrame(const ImageFrameData &data)
 {
     using namespace cimg_library;
 
@@ -68,7 +68,12 @@ void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
                 1.0);  // alpha
     }
 
-    imageList->push_back(image);
+    return image;
+}
+
+void ImageWriter::saveOneFrameImmed(const ImageFrameData &data)
+{
+    imageList->push_back(renderFrame(data));
 }
 
 
@@ -102,7 +107,7 @@ bool ImageWriter::saveVideoFrame(unsigned displayScale, unsigned agentSize)
     }
 
     busy = true;
-    captureFrame(displayScale, agentSize);
+    captureFrame(data, displayScale, agentSize);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         dataReady = true;
@@ -114,32 +119,56 @@ bool ImageWriter::saveVideoFrame(unsigned displayScale, unsigned agentSize)
 
 bool ImageWriter::saveVideoFrameSync(unsigned displayScale, unsigned agentSize)
 {
-    captureFrame(displayScale, agentSize);
+    captureFrame(data, displayScale, agentSize);
     saveOneFrameImmed(data);
     return true;
 }
 
 
-void ImageWriter::captureFrame(unsigned displayScale, unsigned agentSize)
+void ImageWriter::saveLiveFrame(const std::filesystem::path &file, unsigned displayScale, unsigned agentSize)
 {
-    data.width = grid.sizeX();
-    data.height = grid.sizeY();
-    data.displayScale = displayScale;
-    data.agentSize = agentSize;
-    data.indivLocs.clear();
-    data.indivColors.clear();
+    ImageFrameData frame;
+    captureFrame(frame, displayScale, agentSize);
+    auto image = renderFrame(frame);
+
+    // CImg stores separate RGB planes. OpenCV expects an interleaved BGR image.
+    const cv::Size size(image.width(), image.height());
+    const std::vector<cv::Mat> channels{
+        cv::Mat(size, CV_8UC1, image.data(0, 0, 0, 2)),
+        cv::Mat(size, CV_8UC1, image.data(0, 0, 0, 1)),
+        cv::Mat(size, CV_8UC1, image.data(0, 0, 0, 0)),
+    };
+    cv::Mat pixels;
+    cv::merge(channels, pixels);
+
+    const auto temporary = file.parent_path() / (file.stem().string() + ".tmp.jpg");
+    if (!cv::imwrite(temporary.string(), pixels)) {
+        throw std::runtime_error("Could not encode a live frame at " + file.string());
+    }
+    // Rename in the same directory so readers only see complete JPEGs.
+    std::filesystem::rename(temporary, file);
+}
+
+void ImageWriter::captureFrame(ImageFrameData &frame, unsigned displayScale, unsigned agentSize) const
+{
+    frame.width = grid.sizeX();
+    frame.height = grid.sizeY();
+    frame.displayScale = displayScale;
+    frame.agentSize = agentSize;
+    frame.indivLocs.clear();
+    frame.indivColors.clear();
 
     const auto population = people.populationSize();
     for (unsigned index = 1; index <= population; ++index) {
         const Individual &individual = people[index];
         if (individual.alive) {
-            data.indivLocs.push_back(individual.loc);
-            data.indivColors.push_back(individual.genome->color());
+            frame.indivLocs.push_back(individual.loc);
+            frame.indivColors.push_back(individual.genome->color());
         }
     }
 
     const auto &barriers = grid.getBarrierLocations();
-    data.barrierLocs.assign(barriers.begin(), barriers.end());
+    frame.barrierLocs.assign(barriers.begin(), barriers.end());
 }
 
 

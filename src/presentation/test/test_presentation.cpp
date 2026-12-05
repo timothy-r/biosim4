@@ -10,6 +10,7 @@
 #include "../../domain/include/signals.h"
 
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 #include <opencv2/videoio.hpp>
 
 #include <filesystem>
@@ -193,6 +194,69 @@ TEST_CASE_METHOD(PresentationFixture, "SimulationPresentation writes a generatio
 
     presentation.saveGenerationVideo(8, params.imageDir);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000008.avi"));
+}
+
+TEST_CASE_METHOD(PresentationFixture, "Live status refers to the completed frame and reports normal completion",
+                 "[Presentation][LiveViewer]")
+{
+    const auto liveDirectory = directory.path() / "frames";
+    SimulationPresentation livePresentation{liveDirectory};
+    livePresentation.startWorld(grid, people);
+
+    const auto readStatus = [&] {
+        std::ifstream status(liveDirectory / "status.json");
+        REQUIRE(status.is_open());
+        std::ostringstream contents;
+        contents << status.rdbuf();
+        return contents.str();
+    };
+    const auto initial = readStatus();
+    CHECK(initial.find("\"state\":\"running\"") != std::string::npos);
+    CHECK(initial.find("\"frame\":null") != std::string::npos);
+    CHECK(initial.find("\"generationStats\":null") != std::string::npos);
+
+    livePresentation.publishLiveFrame(3, 7, 4, 2);
+    const auto running = readStatus();
+    CHECK(running.find("\"sequence\":1,\"generation\":3,\"step\":7") != std::string::npos);
+    const std::string urlPrefix = "\"url\":\"/frames/";
+    const auto url = running.find(urlPrefix);
+    REQUIRE(url != std::string::npos);
+    const auto fileStart = url + urlPrefix.size();
+    const auto file = liveDirectory / running.substr(fileStart, running.find('"', fileStart) - fileStart);
+    const auto frame = cv::imread(file.string());
+    REQUIRE_FALSE(frame.empty());
+    CHECK(frame.cols == 4 * grid.sizeX());
+    CHECK(frame.rows == 4 * grid.sizeY());
+    CHECK(std::filesystem::exists(liveDirectory / "latest.jpg"));
+    CHECK_FALSE(std::filesystem::exists(liveDirectory / "status.tmp.json"));
+
+    REQUIRE(livePresentation.appendEpochLog({3, 2, 0, 0.25f, 1.5f}, params.logDir));
+    const auto generation = readStatus();
+    CHECK(generation.find("\"generationStats\":{\"generation\":3,\"geneticDiversity\":0.25,"
+                          "\"averageGenomeLength\":1.5}") != std::string::npos);
+    CHECK(generation.find(file.filename().string()) != std::string::npos);
+
+    livePresentation.finishRun();
+    const auto finished = readStatus();
+    CHECK(finished.find("\"state\":\"finished\"") != std::string::npos);
+    CHECK(finished.find(file.filename().string()) != std::string::npos);
+    CHECK(finished.find("\"geneticDiversity\":0.25") != std::string::npos);
+
+    livePresentation.startWorld(grid, people);
+    CHECK(readStatus().find("\"frame\":null") != std::string::npos);
+    livePresentation.publishLiveFrame(0, 0, 6, 2);
+    CHECK_FALSE(std::filesystem::exists(file));
+    const auto restarted = readStatus();
+    CHECK(restarted.find("\"sequence\":1,\"generation\":0,\"step\":0") != std::string::npos);
+    CHECK(restarted.find(file.filename().string()) == std::string::npos);
+    CHECK(restarted.find("\"generationStats\":null") != std::string::npos);
+    const auto latest = cv::imread((liveDirectory / "latest.jpg").string());
+    REQUIRE_FALSE(latest.empty());
+    CHECK(latest.cols == 6 * grid.sizeX());
+    CHECK(latest.rows == 6 * grid.sizeY());
+
+    livePresentation.saveGenerationVideo(0, params.imageDir);
+    CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000000.avi"));
 }
 
 TEST_CASE("Video output uses the display scale and directory of each generation",

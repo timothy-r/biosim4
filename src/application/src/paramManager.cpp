@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -37,6 +38,7 @@ void ParamManager::setDefaults()
     privParams.startup.signalLayers = 1;
 
     privParams.challenge = 6;
+    privParams.altruism = {};
 
     privParams.logDir = "./logs/";
     privParams.imageDir = "./images/";
@@ -142,6 +144,13 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
         };
     };
 
+    const auto applyAltruism = [this](auto field, const auto &value) -> SettingChanged {
+        privParams.altruism.*field = value;
+        return [field](const Params &before, const Params &after) {
+            return before.altruism.*field != after.altruism.*field;
+        };
+    };
+
     if (name == "sizex" && isUint && uVal >= 2 && uVal <= (uint16_t)-1) {
         return applyStartup(&StartupSettings::sizeX, uVal);
     }
@@ -150,6 +159,17 @@ ParamManager::SettingChanged ParamManager::ingestParameter(const std::string &na
     }
     if (name == "challenge" && isUint && uVal < (uint16_t)-1) {
         return apply(&Params::challenge, uVal);
+    }
+    if (name == "altruismfirstkingeneration" && isUint && uVal > 0) {
+        return applyAltruism(&AltruismSettings::firstKinGeneration, uVal);
+    }
+    if (name == "altruismsimilaritythreshold" && isFloat && dVal >= 0.0 && dVal <= 1.0) {
+        return applyAltruism(&AltruismSettings::similarityThreshold, dVal);
+    }
+    // Keep the number of parent pool entries representable by the unsigned genome sampler.
+    if (name == "altruismpassespersacrifice" && isUint && uVal > 0
+        && uVal <= std::numeric_limits<uint16_t>::max()) {
+        return applyAltruism(&AltruismSettings::passesPerSacrifice, uVal);
     }
     if (name == "genomeinitiallengthmin" && isUint && uVal > 0 && uVal < (uint16_t)-1) {
         return applyStartup(&StartupSettings::genomeInitialLengthMin, uVal);
@@ -360,7 +380,7 @@ bool hasUniformGenomeLength(const People &people, unsigned population)
 
 void ParamManager::checkParameters() const
 {
-    if (!Challenge::fromId(privParams.challenge)) {
+    if (!Challenge::supports(privParams.challenge)) {
         throw std::invalid_argument("Unsupported challenge " + std::to_string(privParams.challenge) + ".");
     }
     if (privParams.startup.signalLayers == 0) {
@@ -387,7 +407,7 @@ bool ParamManager::reloadFromConfigFile(unsigned generationNumber, const People 
         std::cerr << "Ignoring changes to startup-only settings.\n";
     }
 
-    if (!Challenge::fromId(privParams.challenge)) {
+    if (!Challenge::supports(privParams.challenge)) {
         std::cerr << "Ignoring unsupported challenge " << privParams.challenge
                   << "; continuing with challenge " << previous.challenge << ".\n";
         privParams.challenge = previous.challenge;

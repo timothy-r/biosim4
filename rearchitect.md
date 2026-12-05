@@ -32,15 +32,22 @@
 * image file
 * real-time
 
-# Gene
-* add more methods at least
-
 # People & Grid
 
 * think about how People interacts with Grid and Individual
 * also how an Individual behaviour is a combination of its position on the grid, its neural network & the pheremones, should it have a reference to the Grid?
 
 * grid is used directly to understand the game area
+
+# Target
+
+* Display information about a running simulation
+* Allow interactive changes to a simulation
+* Update the biosim application code to accept dynamic changes to currently hardcoded settings
+
+* Provide an API to control a simulation
+* Expose the API over HTTP
+* Expose the simulation controls via tools in an MCP server
 
 # Questions
 

@@ -37,8 +37,8 @@ namespace BS
         // Genome genome;
         std::shared_ptr<Genome> genome = std::make_shared<Genome>();
 
-        uint16_t parent1Idx;
-        uint16_t parent2Idx;
+        unsigned parent1Idx;
+        unsigned parent2Idx;
 
         // Choose two parents randomly from the candidates. If the parameter
         // p.chooseParentsByFitness is false, then we choose at random from

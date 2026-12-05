@@ -38,13 +38,13 @@ private:
         GenomeComparisonMethod genomeComparisonMethod;
         unsigned responsivenessCurveKFactor;
         bool killEnable;
-        Challenge challenge;
         bool recordVideo;
         unsigned displayScale;
         unsigned agentSize;
     };
 
     void initializeWorld();
+    bool reloadSettings(unsigned generation);
     StepSettings stepSettings(unsigned generation) const;
     void runGenerationSteps(unsigned generation, unsigned &murderCount, const StepSettings &settings,
                             RandomUintGenerator &generator);
@@ -66,6 +66,7 @@ private:
     VideoSchedule videoSchedule;
     ParamManager paramManager;
     const Params &params{paramManager.getParamRef()};
+    std::unique_ptr<Challenge> activeChallenge;
     Grid grid;
     Signals signals{grid};
     People people{grid};

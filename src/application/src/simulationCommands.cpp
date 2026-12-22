@@ -29,11 +29,11 @@ bool SimulationCommands::completeStep()
     const std::lock_guard lock(mutex);
     ready = pending.size();
     return stepResult.has_value() || std::any_of(pending.begin(), pending.end(), [](const Pending &request) {
-        return request.command == SimulationCommand::Pause;
+        return request.command == SimulationCommand::Pause || request.command == SimulationCommand::Stop;
     });
 }
 
-void SimulationCommands::processAtBoundary()
+bool SimulationCommands::processAtBoundary()
 {
     std::unique_lock lock(mutex);
     if (stepResult) {
@@ -52,32 +52,40 @@ void SimulationCommands::processAtBoundary()
             if (request.command == SimulationCommand::StepOnce) {
                 if (paused) {
                     stepResult.emplace(std::move(request.result));
-                    return;
+                    return true;
                 }
                 request.result.set_value(CommandResult::InvalidState);
                 continue;
+            }
+            if (request.command == SimulationCommand::Stop) {
+                stopResult.emplace(std::move(request.result));
+                return false;
             }
             paused = request.command == SimulationCommand::Pause;
             request.result.set_value(paused ? CommandResult::Paused : CommandResult::Running);
         }
         if (!paused || closed) {
-            return;
+            return true;
         }
         changed.wait(lock, [this] { return closed || !pending.empty(); });
     }
 }
 
-void SimulationCommands::close(bool finished)
+void SimulationCommands::close(CommandResult result)
 {
     {
         const std::lock_guard lock(mutex);
         closed = true;
         if (stepResult) {
-            stepResult->set_value(finished ? CommandResult::Finished : CommandResult::Closed);
+            stepResult->set_value(result);
             stepResult.reset();
         }
+        if (stopResult) {
+            stopResult->set_value(result);
+            stopResult.reset();
+        }
         for (auto &request : pending) {
-            request.result.set_value(CommandResult::Closed);
+            request.result.set_value(request.command == SimulationCommand::Stop ? result : CommandResult::Closed);
         }
         pending.clear();
     }

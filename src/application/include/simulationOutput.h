@@ -20,7 +20,7 @@ public:
     virtual void reportInvalidSensorReading(Sensor sensor, float value) = 0;
     virtual void saveVideoFrame(unsigned simStep, unsigned generation, unsigned displayScale, unsigned agentSize) = 0;
     virtual void publishLiveFrame(unsigned, unsigned, unsigned, unsigned, bool = false) {}
-    virtual void finishRun() {}
+    virtual void finishRun(bool = false) {}
     virtual void saveGenerationVideo(unsigned generation, const std::string &imageDir) = 0;
     virtual void updateGraphLog(const std::string &command) = 0;
     // Returns whether the log was opened for the entry.

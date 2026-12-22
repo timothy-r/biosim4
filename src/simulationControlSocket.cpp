@@ -25,6 +25,7 @@ char response(CommandResult result)
     case CommandResult::Paused: return 'P';
     case CommandResult::Running: return 'R';
     case CommandResult::Finished: return 'F';
+    case CommandResult::Stopped: return 'T';
     case CommandResult::InvalidState: return 'I';
     case CommandResult::QueueFull: return 'B';
     case CommandResult::Closed: return 'C';
@@ -83,6 +84,8 @@ void SimulationControlSocket::serve()
             reply = response(commands.submit(command).get());
         } else if (request == 'S') {
             reply = response(commands.submit(SimulationCommand::StepOnce).get());
+        } else if (request == 'T') {
+            reply = response(commands.submit(SimulationCommand::Stop).get());
         }
         ssize_t sent;
         do {

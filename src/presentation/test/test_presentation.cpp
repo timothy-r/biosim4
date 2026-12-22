@@ -255,6 +255,16 @@ TEST_CASE_METHOD(PresentationFixture, "Live status refers to the completed frame
     CHECK(latest.cols == 6 * grid.sizeX());
     CHECK(latest.rows == 6 * grid.sizeY());
 
+    livePresentation.finishRun(/*stopped=*/true);
+    const auto stopped = readStatus();
+    CHECK(stopped.find("\"state\":\"stopped\"") != std::string::npos);
+    const auto restartedUrl = restarted.find(urlPrefix);
+    REQUIRE(restartedUrl != std::string::npos);
+    const auto restartedFileStart = restartedUrl + urlPrefix.size();
+    const auto restartedFile = restarted.substr(restartedFileStart, restarted.find('"', restartedFileStart) - restartedFileStart);
+    CHECK(stopped.find(restartedFile) != std::string::npos);
+    CHECK(std::filesystem::is_regular_file(liveDirectory / restartedFile));
+
     livePresentation.saveGenerationVideo(0, params.imageDir);
     CHECK_FALSE(std::filesystem::exists(directory.path() / "gen-000000.avi"));
 }

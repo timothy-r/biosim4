@@ -13,6 +13,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -682,6 +683,88 @@ TEST_CASE_METHOD(ConfigFixture, "Cooperative pause and single stepping wait for 
     CHECK(output.forcedFrames == 1 + stepsToAdvance);
     CHECK(output.epochs.size() == 3);
     CHECK(commands.submit(SimulationCommand::Pause).get() == CommandResult::Closed);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Cooperative Stop completes only the current step and closes the run",
+                 "[Application][Simulation][Commands]")
+{
+    using namespace std::chrono_literals;
+    unsigned threads = 1;
+    unsigned stopAfterStep = 1;
+    bool pauseFirst = false;
+    SECTION("Stop during a step") {}
+    SECTION("Stop during the last step of a generation with four workers")
+    {
+        threads = 4;
+        stopAfterStep = 2;
+    }
+    SECTION("Stop while paused with four workers")
+    {
+        threads = 4;
+        pauseFirst = true;
+    }
+    writeConfig(std::string(regressionSettings) + "\nsaveVideo = true\nnumThreads = " + std::to_string(threads) + '\n');
+
+    SimulationCommands commands;
+    class StoppingOutput final : public RecordingOutput {
+    public:
+        StoppingOutput(SimulationCommands &commands, unsigned stopAfterStep)
+            : commands{commands}, stopAfterStep{stopAfterStep} {}
+
+        void saveVideoFrame(unsigned, unsigned, unsigned, unsigned) override
+        {
+            if (steps + 1 == stopAfterStep) {
+                stop = commands.submit(SimulationCommand::Stop);
+                queuedDuringStep = stop->wait_for(0s) == std::future_status::timeout;
+            }
+        }
+
+        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned, bool force) override
+        {
+            ++steps;
+            forcedFrames += force;
+        }
+
+        void finishRun(bool wasStopped) override { stopped = wasStopped; }
+
+        SimulationCommands &commands;
+        unsigned stopAfterStep;
+        unsigned steps = 0;
+        unsigned forcedFrames = 0;
+        bool queuedDuringStep = false;
+        bool stopped = false;
+        std::optional<std::future<CommandResult>> stop;
+    } output{commands, pauseFirst ? 0U : stopAfterStep};
+
+    std::future<CommandResult> controller;
+    if (pauseFirst) {
+        controller = std::async(std::launch::async, [&commands, pause = commands.submit(SimulationCommand::Pause)]() mutable {
+            if (pause.wait_for(5s) != std::future_status::ready || pause.get() != CommandResult::Paused) {
+                commands.close();
+                return CommandResult::Closed;
+            }
+            auto stop = commands.submit(SimulationCommand::Stop);
+            if (stop.wait_for(5s) != std::future_status::ready) {
+                commands.close();
+                return CommandResult::Closed;
+            }
+            return stop.get();
+        });
+    }
+
+    Simulation simulation(output, &commands);
+    run(simulation);
+    if (pauseFirst) {
+        CHECK(controller.get() == CommandResult::Stopped);
+    } else {
+        REQUIRE(output.stop.has_value());
+        CHECK(output.stop->get() == CommandResult::Stopped);
+        CHECK(output.queuedDuringStep);
+    }
+    CHECK(output.stopped);
+    CHECK(output.steps == stopAfterStep);
+    CHECK(output.forcedFrames == 1);
+    CHECK(output.epochs.size() == stopAfterStep / 2);
 }
 
 class PopulationRecordingOutput final : public RecordingOutput {

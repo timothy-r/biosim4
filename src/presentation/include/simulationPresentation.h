@@ -20,7 +20,7 @@ public:
     void saveVideoFrame(unsigned simStep, unsigned generation, unsigned displayScale, unsigned agentSize) override;
     void publishLiveFrame(unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
                           bool force = false) override;
-    void finishRun() override;
+    void finishRun(bool stopped = false) override;
     void saveGenerationVideo(unsigned generation, const std::string &imageDir) override;
     void updateGraphLog(const std::string &command) override;
     bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override;

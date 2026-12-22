@@ -20,7 +20,7 @@ public:
     void publish(ImageWriter &writer, unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
                  bool force);
     void recordGeneration(const EpochLogEntry &entry);
-    void finish();
+    void finish(bool stopped);
 
 private:
     struct Frame {
@@ -30,7 +30,7 @@ private:
     };
 
     std::string frameName(std::uint64_t sequence) const;
-    void writeStatus(bool finished) const;
+    void writeStatus(const char *state) const;
     void disable(const char *error);
 
     std::filesystem::path directory;

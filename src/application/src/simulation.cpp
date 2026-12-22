@@ -267,10 +267,13 @@ void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, 
         {
             murderCount += people.deathQueueSize();
             endOfStep(simStep, generation, settings, generator);
-            if (commands && simStep + 1 < settings.stepsPerGeneration) {
-                // The worker loop has finished and the team cannot start another step until this single region ends.
-                commands->processAtBoundary();
+            // The team cannot start another step until this single region ends.
+            if (commands && simStep + 1 < settings.stepsPerGeneration && !commands->processAtBoundary()) {
+                runMode = RunMode::STOP;
             }
+        }
+        if (simStep + 1 < settings.stepsPerGeneration && runMode == RunMode::STOP) {
+            return;
         }
     }
 }
@@ -338,13 +341,15 @@ void Simulation::run(int argc, char **argv)
         while (runMode == RunMode::RUN && generation < params.maxGenerations) { // generation loop
             const auto settings = stepSettings(generation);
             runGenerationSteps(generation, murderCount, settings, generator);
-
             #pragma omp single
             {
-                advanceGeneration(generation, murderCount, generator, generationError);
-                if (commands && runMode == RunMode::RUN && generation < params.maxGenerations) {
-                    // Finish any rollover before acknowledging a pause requested during the final step.
-                    commands->processAtBoundary();
+                if (runMode == RunMode::RUN) {
+                    advanceGeneration(generation, murderCount, generator, generationError);
+                    // Finish any rollover before applying commands from the final step.
+                    if (commands && runMode == RunMode::RUN && generation < params.maxGenerations
+                        && !commands->processAtBoundary()) {
+                        runMode = RunMode::STOP;
+                    }
                 }
             }
         }
@@ -352,11 +357,13 @@ void Simulation::run(int argc, char **argv)
     if (generationError) {
         std::rethrow_exception(generationError);
     }
-    output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
-
-    output.finishRun();
+    const bool stopped = runMode == RunMode::STOP;
+    if (!stopped) {
+        output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
+    }
+    output.finishRun(stopped);
     if (commands) {
-        commands->close(/*finished=*/true);
+        commands->close(stopped ? CommandResult::Stopped : CommandResult::Finished);
     }
     std::cout << "Simulator exit." << std::endl;
 

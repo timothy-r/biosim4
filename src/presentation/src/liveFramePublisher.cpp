@@ -64,7 +64,7 @@ void LiveFramePublisher::start()
         frame.reset();
         generationStats.reset();
         nextFrame = {};
-        writeStatus(false);
+        writeStatus("running");
         enabled = true;
 
         // Remove only frame files owned by a previous publication in this directory.
@@ -100,7 +100,7 @@ void LiveFramePublisher::publish(ImageWriter &writer, unsigned generation, unsig
         std::filesystem::rename(latestTemporary, directory / "latest.jpg");
 
         frame = Frame{sequence, generation, step};
-        writeStatus(false);
+        writeStatus("running");
         if (sequence > retainedFrames) {
             std::error_code error;
             std::filesystem::remove(directory / frameName(sequence - retainedFrames), error);
@@ -117,19 +117,19 @@ void LiveFramePublisher::recordGeneration(const EpochLogEntry &entry)
     }
     generationStats = entry;
     try {
-        writeStatus(false);
+        writeStatus("running");
     } catch (const std::exception &error) {
         disable(error.what());
     }
 }
 
-void LiveFramePublisher::finish()
+void LiveFramePublisher::finish(bool stopped)
 {
     if (!enabled) {
         return;
     }
     try {
-        writeStatus(true);
+        writeStatus(stopped ? "stopped" : "finished");
     } catch (const std::exception &error) {
         disable(error.what());
     }
@@ -140,7 +140,7 @@ std::string LiveFramePublisher::frameName(std::uint64_t sequence) const
     return "frame-" + runId + "-" + std::to_string(sequence) + ".jpg";
 }
 
-void LiveFramePublisher::writeStatus(bool finished) const
+void LiveFramePublisher::writeStatus(const char *state) const
 {
     const auto temporary = directory / "status.tmp.json";
     std::ofstream output;
@@ -148,7 +148,7 @@ void LiveFramePublisher::writeStatus(bool finished) const
     output.exceptions(std::ios::failbit | std::ios::badbit);
     output.open(temporary);
     output << "{\"runId\":\"" << runId << "\",\"state\":\""
-           << (finished ? "finished" : "running") << "\",\"updatedAt\":\"" << utcTimestamp()
+           << state << "\",\"updatedAt\":\"" << utcTimestamp()
            << "\",\"frame\":";
     if (frame) {
         output << "{\"sequence\":" << frame->sequence << ",\"generation\":" << frame->generation

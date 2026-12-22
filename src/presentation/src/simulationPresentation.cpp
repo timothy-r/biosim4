@@ -49,10 +49,10 @@ void SimulationPresentation::publishLiveFrame(unsigned generation, unsigned step
     }
 }
 
-void SimulationPresentation::finishRun()
+void SimulationPresentation::finishRun(bool stopped)
 {
     if (liveFrames) {
-        liveFrames->finish();
+        liveFrames->finish(stopped);
     }
 }
 

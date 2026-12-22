@@ -13,21 +13,27 @@ BioSim writes a rolling set of JPEGs and atomically replaces `status.json` with 
 | Option | Benefits | Costs |
 | --- | --- | --- |
 | Append JSON Lines and import into a database | Portable raw history, simple first writer, and easy replay | Analytics lag the live run. Importing needs checkpoints, deduplication, rotation, and recovery. |
-| Store typed events in SQLite on a local volume | Transactional writes and SQL queries without a separate database service. WAL permits readers alongside a writer. | WAL requires same-host access and supports one writer at a time. Long-running reads can delay checkpoints. [SQLite WAL](https://www.sqlite.org/wal.html) |
-| Store typed events in PostgreSQL | Shared SQL database for multiple simulation processes and independent analytics clients | Adds a service to operate and a network failure path between the recorder and database. [PostgreSQL client/server architecture](https://www.postgresql.org/docs/current/tutorial-concepts.html) |
-| Publish to a broker and ingest into a database | Allows multiple consumers to progress independently and replay retained events | Requires a broker, a database, and a policy for duplicates, retry, and retention. |
+| Store typed events in SQLite on a local volume | Transactional writes and SQL queries without a separate database service | Ties history to the simulator host and provides no independent delivery or replay path for consumers. [SQLite WAL](https://www.sqlite.org/wal.html) |
+| Write directly to PostgreSQL | Shared SQL database with typed event tables | Couples event publication to database availability and leaves other consumers to read from the database. |
+| Publish through Dapr to Kafka and consume into PostgreSQL | Retained events can be replayed and multiple consumers can progress independently. Both apps use Dapr APIs. | Requires a broker, database, sidecars, and delivery and retention policies. |
 | Index events in Elasticsearch | Convenient for searching large volumes of event documents and exploratory dashboards | Adds an indexing service. Prefer it as a derived index if search becomes a distinct requirement. [Elastic documentation](https://www.elastic.co/docs/products/elasticsearch) |
 
 ## Proposed decision
 
-Define typed events in the BioSim application layer and write them through a storage adapter to SQLite in WAL mode on a persistent local volume. Start with one writer and transaction commits at lifecycle and generation boundaries. Keep writer and readers on the same host. Serve history to clients through a read API or export. Revisit PostgreSQL as the primary store when independent hosts or several active simulator writers need shared access.
+Publish typed BioSim events through Dapr pub/sub to a containerized Apache Kafka broker. Run a separate containerized Go service, `biosim-event-store`, that receives the events through its own Dapr sidecar and persists them to containerized PostgreSQL. `web-platform` owns the Compose services, sidecars, persistent volumes, and Dapr component configuration. The BioSim app owns event creation. The Go service owns validation and durable recording. [Dapr sidecars](https://docs.dapr.io/concepts/dapr-services/sidecar/) · [Dapr Kafka pub/sub](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/)
+
+Use the Dapr State API with the PostgreSQL v2 state component for the first implementation. Both apps can use local Dapr APIs without importing Kafka or PostgreSQL drivers. Store each completed boundary's event batch as one JSON value, and expose its events through PostgreSQL views for SQL analytics. Keep the SQL that reads the component's storage format with the database setup. If typed table inserts become a requirement, evaluate Dapr's PostgreSQL output binding and keep any storage-specific SQL in the persistence adapter. [Dapr PostgreSQL state store](https://docs.dapr.io/reference/components-reference/supported-state-stores/setup-postgresql-v2/) · [Dapr PostgreSQL output binding](https://docs.dapr.io/reference/components-reference/supported-bindings/postgresql/)
 
 ```mermaid
 flowchart LR
-    Sim[BioSim application] --> Events[Typed simulation events]
-    Events --> DB[(SQLite event history)]
+    Sim[BioSim application] --> Pub[BioSim Dapr sidecar]
+    Pub --> Kafka[(Kafka event topic)]
+    Kafka --> Sub[Event store Dapr sidecar]
+    Sub --> Go[Go biosim-event-store]
+    Go -->|Dapr State API| Sub
+    Sub --> DB[(PostgreSQL event history)]
     DB --> Analytics[SQL analytics and exports]
-    Events --> Live[Latest status snapshot]
+    Sim --> Live[Latest status snapshot]
     Sim --> Frames[JPEG frames]
     Live --> Viewer[Web viewer]
     Frames --> Viewer
@@ -49,7 +55,7 @@ Every event carries an envelope that identifies its source, the completed state 
 | `biosim_version_id` | An immutable code identifier embedded at build time. Use the full source commit for clean Git builds and a fingerprint of the actual source for modified or unversioned builds. Launches of the same executable report the same value. |
 | `run_id` | Identifies one simulation run and is shared by event records, frame status, and command responses. A new run gets a fresh ID, including when a future implementation starts it within the same process. |
 
-When recording is enabled, persist an application execution record with its UUID, BioSim version ID, and UTC start time before the first run begins. Link each run to its execution so analytics can group by process launch or code version. Keep the event schema version independent so readers can interpret older payloads.
+Generate the execution UUID and UTC start time at application startup. Include both in the initial run event batch so the consumer can persist execution metadata with the run and analytics can group by process launch or code version. Keep the event schema version independent so readers can interpret older payloads.
 
 ### Event envelope and context
 
@@ -80,6 +86,8 @@ A generation can span multiple context revisions if settings change between step
 
 ## Durability and rollout
 
-Write each completed boundary's event batch transactionally. Retrying an uncertain commit should reuse its event keys. If a bounded write retry fails in a recorded run, surface the failure and stop at the boundary rather than continuing with gaps in the history. On restart, reconcile any run without a terminal event as interrupted after confirming its process has exited. This history supports analytics and provenance. Resuming from saved world state would require a checkpoint design.
+Publish one message per recorded boundary with the batch of events in sequence. Use `run_id` as the Kafka partition key so batches for a run go to the same partition, and give the event store its own consumer group. Keep batch membership, sequence numbers, and payloads fixed across publish retries. If publication fails after a bounded retry in a recorded run, report the failure at the boundary and stop the run. [Kafka partition keys in Dapr](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/#partition-key)
 
-Start with lifecycle and generation records plus an SQL export. Verify that two launches of the same executable generate different execution UUIDs and report the same BioSim version ID. Verify the rows against a deterministic run's epoch log and compare its seeded trajectory before and after the change. The current epoch logger advances the simulation's random stream when it logs successfully, so preserve that behavior during the migration and give new sampled metrics their own random stream. Cover extinction, restarts, a settings change at a boundary, duplicate writes, and an interrupted run. Then add Altruism selection details and outcomes recorded by the [command API](0001-simulation-command-flow.md).
+Dapr delivers messages at least once. The Go service writes a batch under a stable key derived from `run_id` and its first `event_sequence`, then acknowledges delivery after PostgreSQL confirms the write. A redelivery of the same batch uses the same key. Retain Kafka events long enough for recovery and replay, and route invalid batches to a dead-letter topic for inspection. Reconcile open runs after confirming their process has exited, and use event sequences to detect gaps. If a crash can lose a completed but unpublished batch, a publisher outbox would be the next durability improvement. [Dapr delivery and dead-letter topics](https://docs.dapr.io/developing-applications/building-blocks/pubsub/pubsub-overview/)
+
+Start with a Compose test that delivers a fixture event through Dapr and Kafka to the Go subscriber and queries the stored event in PostgreSQL. Exercise consumer restarts, redelivery, and a temporary database outage. Then publish BioSim lifecycle and generation events. Verify execution UUIDs and code version IDs across launches, and compare the stored data and seeded trajectory against the existing epoch log. The current epoch logger advances the simulation's random stream when it logs successfully, so preserve that behavior during the migration and give new sampled metrics their own random stream. Cover extinction, settings changes at a boundary, and interrupted runs before adding Altruism selection details and [command outcomes](0001-simulation-command-flow.md).

@@ -81,10 +81,10 @@ void LiveFramePublisher::start()
 }
 
 void LiveFramePublisher::publish(ImageWriter &writer, unsigned generation, unsigned step,
-                                 unsigned displayScale, unsigned agentSize)
+                                 unsigned displayScale, unsigned agentSize, bool force)
 {
     const auto now = std::chrono::steady_clock::now();
-    if (!enabled || now < nextFrame) {
+    if (!enabled || (!force && now < nextFrame)) {
         return;
     }
     nextFrame = now + std::chrono::milliseconds(80);

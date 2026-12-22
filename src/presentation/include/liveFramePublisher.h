@@ -17,7 +17,8 @@ public:
     explicit LiveFramePublisher(std::filesystem::path directory);
 
     void start();
-    void publish(ImageWriter &writer, unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize);
+    void publish(ImageWriter &writer, unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
+                 bool force);
     void recordGeneration(const EpochLogEntry &entry);
     void finish();
 

@@ -42,10 +42,10 @@ void SimulationPresentation::saveVideoFrame(unsigned, unsigned, unsigned display
 }
 
 void SimulationPresentation::publishLiveFrame(unsigned generation, unsigned step,
-                                              unsigned displayScale, unsigned agentSize)
+                                              unsigned displayScale, unsigned agentSize, bool force)
 {
     if (liveFrames) {
-        liveFrames->publish(*imageWriter, generation, step, displayScale, agentSize);
+        liveFrames->publish(*imageWriter, generation, step, displayScale, agentSize, force);
     }
 }
 

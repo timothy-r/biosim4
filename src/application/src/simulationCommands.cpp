@@ -1,5 +1,6 @@
 #include "simulationCommands.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace BS {
@@ -23,15 +24,41 @@ std::future<CommandResult> SimulationCommands::submit(SimulationCommand command)
     return result;
 }
 
+bool SimulationCommands::completeStep()
+{
+    const std::lock_guard lock(mutex);
+    ready = pending.size();
+    return stepResult.has_value() || std::any_of(pending.begin(), pending.end(), [](const Pending &request) {
+        return request.command == SimulationCommand::Pause;
+    });
+}
+
 void SimulationCommands::processAtBoundary()
 {
     std::unique_lock lock(mutex);
+    if (stepResult) {
+        stepResult->set_value(CommandResult::Paused);
+        stepResult.reset();
+    }
+
     for (;;) {
-        while (!pending.empty()) {
-            auto &request = pending.front();
+        // A paused run can accept more commands without processing another step first.
+        while (!pending.empty() && (ready > 0 || paused)) {
+            auto request = std::move(pending.front());
+            pending.pop_front();
+            if (ready > 0) {
+                --ready;
+            }
+            if (request.command == SimulationCommand::StepOnce) {
+                if (paused) {
+                    stepResult.emplace(std::move(request.result));
+                    return;
+                }
+                request.result.set_value(CommandResult::InvalidState);
+                continue;
+            }
             paused = request.command == SimulationCommand::Pause;
             request.result.set_value(paused ? CommandResult::Paused : CommandResult::Running);
-            pending.pop_front();
         }
         if (!paused || closed) {
             return;
@@ -40,11 +67,15 @@ void SimulationCommands::processAtBoundary()
     }
 }
 
-void SimulationCommands::close()
+void SimulationCommands::close(bool finished)
 {
     {
         const std::lock_guard lock(mutex);
         closed = true;
+        if (stepResult) {
+            stepResult->set_value(finished ? CommandResult::Finished : CommandResult::Closed);
+            stepResult.reset();
+        }
         for (auto &request : pending) {
             request.result.set_value(CommandResult::Closed);
         }

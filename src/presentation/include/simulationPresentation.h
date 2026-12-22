@@ -18,7 +18,8 @@ public:
     void startWorld(const Grid &grid, const People &people) override;
     void reportInvalidSensorReading(Sensor sensor, float value) override;
     void saveVideoFrame(unsigned simStep, unsigned generation, unsigned displayScale, unsigned agentSize) override;
-    void publishLiveFrame(unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize) override;
+    void publishLiveFrame(unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
+                          bool force = false) override;
     void finishRun() override;
     void saveGenerationVideo(unsigned generation, const std::string &imageDir) override;
     void updateGraphLog(const std::string &command) override;

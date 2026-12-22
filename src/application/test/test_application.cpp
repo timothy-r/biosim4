@@ -593,19 +593,21 @@ constexpr std::string_view regressionSettings = R"ini(
     updateGraphLog = false
 )ini";
 
-TEST_CASE_METHOD(ConfigFixture, "Cooperative pause waits for a completed step and resume continues the run",
+TEST_CASE_METHOD(ConfigFixture, "Cooperative pause and single stepping wait for completed frames",
                  "[Application][Simulation][Commands]")
 {
     using namespace std::chrono_literals;
     unsigned threads = 1;
     unsigned pauseAfterStep = 1;
-    SECTION("One worker pauses within a generation") {}
-    SECTION("Four workers pause after generation rollover")
+    unsigned stepsToAdvance = 1;
+    SECTION("One worker pauses within a generation and steps through rollover") {}
+    SECTION("Four workers pause after rollover and step through the end of the run")
     {
         threads = 4;
         pauseAfterStep = 2;
+        stepsToAdvance = 4;
     }
-    writeConfig(std::string(regressionSettings) + "\nnumThreads = " + std::to_string(threads) + '\n');
+    writeConfig(std::string(regressionSettings) + "\nsaveVideo = true\nnumThreads = " + std::to_string(threads) + '\n');
 
     SimulationCommands commands;
     class PausingOutput final : public RecordingOutput {
@@ -613,18 +615,25 @@ TEST_CASE_METHOD(ConfigFixture, "Cooperative pause waits for a completed step an
         PausingOutput(SimulationCommands &commands, unsigned pauseAfterStep)
             : commands{commands}, pauseAfterStep{pauseAfterStep} {}
 
-        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned) override
+        void saveVideoFrame(unsigned, unsigned, unsigned, unsigned) override
         {
-            if (++steps == pauseAfterStep) {
+            if (steps.load() + 1 == pauseAfterStep) {
                 auto result = commands.submit(SimulationCommand::Pause);
                 queuedDuringStep = result.wait_for(0s) == std::future_status::timeout;
                 pauseRequest.set_value(std::move(result));
             }
         }
 
+        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned, bool force) override
+        {
+            ++steps;
+            forcedFrames += force;
+        }
+
         SimulationCommands &commands;
         unsigned pauseAfterStep;
         std::atomic<unsigned> steps{0};
+        unsigned forcedFrames = 0;
         bool queuedDuringStep = false;
         std::promise<std::future<CommandResult>> pauseRequest;
     } output{commands, pauseAfterStep};
@@ -643,8 +652,26 @@ TEST_CASE_METHOD(ConfigFixture, "Cooperative pause waits for a completed step an
         std::this_thread::sleep_for(30ms);
         const bool held = output.steps.load() == pauseAfterStep
             && output.epochs.size() == pauseAfterStep / 2;
+        for (unsigned count = 1; count <= stepsToAdvance; ++count) {
+            auto step = commands.submit(SimulationCommand::StepOnce);
+            const auto expectedSteps = pauseAfterStep + count;
+            const auto expectedResult = expectedSteps == 6 ? CommandResult::Finished : CommandResult::Paused;
+            if (step.wait_for(5s) != std::future_status::ready || step.get() != expectedResult
+                || output.steps.load() != expectedSteps || output.epochs.size() != expectedSteps / 2) {
+                commands.close();
+                return false;
+            }
+        }
+        if (pauseAfterStep + stepsToAdvance == 6) {
+            return held;
+        }
+
         auto resume = commands.submit(SimulationCommand::Resume);
-        return resume.wait_for(5s) == std::future_status::ready && resume.get() == CommandResult::Running && held;
+        if (resume.wait_for(5s) != std::future_status::ready) {
+            commands.close();
+            return false;
+        }
+        return resume.get() == CommandResult::Running && held;
     });
 
     Simulation simulation(output, &commands);
@@ -652,6 +679,7 @@ TEST_CASE_METHOD(ConfigFixture, "Cooperative pause waits for a completed step an
     CHECK(controller.get());
     CHECK(output.queuedDuringStep);
     CHECK(output.steps.load() == 6);
+    CHECK(output.forcedFrames == 1 + stepsToAdvance);
     CHECK(output.epochs.size() == 3);
     CHECK(commands.submit(SimulationCommand::Pause).get() == CommandResult::Closed);
 }

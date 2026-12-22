@@ -24,6 +24,8 @@ char response(CommandResult result)
     switch (result) {
     case CommandResult::Paused: return 'P';
     case CommandResult::Running: return 'R';
+    case CommandResult::Finished: return 'F';
+    case CommandResult::InvalidState: return 'I';
     case CommandResult::QueueFull: return 'B';
     case CommandResult::Closed: return 'C';
     }
@@ -57,7 +59,8 @@ SimulationControlSocket::SimulationControlSocket(const char *descriptor, Simulat
 SimulationControlSocket::~SimulationControlSocket()
 {
     commands.close();
-    shutdown(socket, SHUT_RDWR);
+    // Wake a blocked read while allowing a completion reply already in flight.
+    shutdown(socket, SHUT_RD);
     worker.join();
     close(socket);
 }
@@ -78,6 +81,8 @@ void SimulationControlSocket::serve()
         if (request == 'P' || request == 'R') {
             const auto command = request == 'P' ? SimulationCommand::Pause : SimulationCommand::Resume;
             reply = response(commands.submit(command).get());
+        } else if (request == 'S') {
+            reply = response(commands.submit(SimulationCommand::StepOnce).get());
         }
         ssize_t sent;
         do {

@@ -124,7 +124,8 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
     if (settings.recordVideo) {
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
-    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize);
+    const bool forceFrame = commands && commands->completeStep();
+    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize, forceFrame);
 }
 
 
@@ -326,10 +327,6 @@ void Simulation::run(int argc, char **argv)
     unsigned murderCount;
     std::exception_ptr generationError;
 
-    if (commands && generation < params.maxGenerations) {
-        commands->processAtBoundary();
-    }
-
     // Inside the parallel region, be sure that shared data is not modified. Do the
     // modifications in the single-thread regions.
     #pragma omp parallel num_threads(params.startup.numThreads) default(shared)
@@ -358,6 +355,9 @@ void Simulation::run(int argc, char **argv)
     output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
 
     output.finishRun();
+    if (commands) {
+        commands->close(/*finished=*/true);
+    }
     std::cout << "Simulator exit." << std::endl;
 
 }

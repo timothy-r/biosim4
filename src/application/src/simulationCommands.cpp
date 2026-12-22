@@ -7,8 +7,7 @@ namespace BS {
 
 std::future<CommandResult> SimulationCommands::submit(SimulationCommand command)
 {
-    constexpr std::size_t queueCapacity = 32;
-    Pending request{command, {}};
+    ControlRequest request{command, {}};
     auto result = request.result.get_future();
     {
         const std::lock_guard lock(mutex);
@@ -24,16 +23,38 @@ std::future<CommandResult> SimulationCommands::submit(SimulationCommand command)
     return result;
 }
 
+std::future<SettingsCommandResult> SimulationCommands::submit(AltruismSettingsPatch patch)
+{
+    using Status = SettingsCommandResult::Status;
+    SettingsRequest request{std::move(patch), {}};
+    auto result = request.result.get_future();
+    {
+        const std::lock_guard lock(mutex);
+        if (closed) {
+            request.result.set_value({Status::Closed});
+        } else if (!request.patch.valid()) {
+            request.result.set_value({Status::Invalid});
+        } else if (pending.size() >= queueCapacity) {
+            request.result.set_value({Status::QueueFull});
+        } else {
+            pending.push_back(std::move(request));
+        }
+    }
+    changed.notify_one();
+    return result;
+}
+
 bool SimulationCommands::completeStep()
 {
     const std::lock_guard lock(mutex);
     ready = pending.size();
-    return stepResult.has_value() || std::any_of(pending.begin(), pending.end(), [](const Pending &request) {
-        return request.command == SimulationCommand::Pause || request.command == SimulationCommand::Stop;
+    return stepResult.has_value() || std::any_of(pending.begin(), pending.end(), [](const auto &request) {
+        const auto *control = std::get_if<ControlRequest>(&request);
+        return control && (control->command == SimulationCommand::Pause || control->command == SimulationCommand::Stop);
     });
 }
 
-bool SimulationCommands::processAtBoundary()
+bool SimulationCommands::processAtBoundary(AltruismOverrides &altruism, StepPosition nextStep)
 {
     std::unique_lock lock(mutex);
     if (stepResult) {
@@ -44,11 +65,17 @@ bool SimulationCommands::processAtBoundary()
     for (;;) {
         // A paused run can accept more commands without processing another step first.
         while (!pending.empty() && (ready > 0 || paused)) {
-            auto request = std::move(pending.front());
+            auto next = std::move(pending.front());
             pending.pop_front();
             if (ready > 0) {
                 --ready;
             }
+            if (auto *settings = std::get_if<SettingsRequest>(&next)) {
+                altruism.apply(settings->patch);
+                settings->result.set_value({SettingsCommandResult::Status::Scheduled, altruism.revision, nextStep});
+                continue;
+            }
+            auto &request = std::get<ControlRequest>(next);
             if (request.command == SimulationCommand::StepOnce) {
                 if (paused) {
                     stepResult.emplace(std::move(request.result));
@@ -85,7 +112,11 @@ void SimulationCommands::close(CommandResult result)
             stopResult.reset();
         }
         for (auto &request : pending) {
-            request.result.set_value(request.command == SimulationCommand::Stop ? result : CommandResult::Closed);
+            if (auto *control = std::get_if<ControlRequest>(&request)) {
+                control->result.set_value(control->command == SimulationCommand::Stop ? result : CommandResult::Closed);
+            } else {
+                std::get<SettingsRequest>(request).result.set_value({SettingsCommandResult::Status::Closed});
+            }
         }
         pending.clear();
     }

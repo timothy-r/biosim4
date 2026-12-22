@@ -2,6 +2,7 @@
 
 #include <exception>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 #include "paramManager.h"
+#include "altruismSettingsChange.h"
 #include "videoSchedule.h"
 
 namespace BS {
@@ -68,6 +70,8 @@ private:
     ParamManager paramManager;
     const Params &params{paramManager.getParamRef()};
     std::unique_ptr<Challenge> activeChallenge;
+    AltruismOverrides altruismOverrides;
+    std::optional<AltruismSettingsStatus> lastAltruismSettings;
     Grid grid;
     Signals signals{grid};
     People people{grid};

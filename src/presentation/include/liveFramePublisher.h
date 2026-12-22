@@ -7,6 +7,7 @@
 #include <string>
 
 #include "../../application/include/epochLogEntry.h"
+#include "../../application/include/altruismSettingsChange.h"
 
 namespace BS {
 
@@ -20,6 +21,7 @@ public:
     void publish(ImageWriter &writer, unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
                  bool force);
     void recordGeneration(const EpochLogEntry &entry);
+    void recordAltruismSettings(const AltruismSettingsStatus &settings);
     void finish(bool stopped);
 
 private:
@@ -37,6 +39,7 @@ private:
     std::string runId;
     std::optional<Frame> frame;
     std::optional<EpochLogEntry> generationStats;
+    std::optional<AltruismSettingsStatus> altruismSettings;
     std::chrono::steady_clock::time_point nextFrame{};
     bool enabled = false;
 };

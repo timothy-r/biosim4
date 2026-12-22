@@ -125,7 +125,17 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
     const bool forceFrame = commands && commands->completeStep();
-    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize, forceFrame);
+    const auto altruism = altruismOverrides.values.overlay(params.altruism);
+    const bool newRevision = lastAltruismSettings && lastAltruismSettings->revision != altruismOverrides.revision;
+    const bool settingsChanged = lastAltruismSettings && !(lastAltruismSettings->values == altruism);
+    if (!lastAltruismSettings || newRevision || settingsChanged) {
+        const auto effectiveAt = !lastAltruismSettings || newRevision ? StepPosition{generation, simStep}
+            : lastAltruismSettings->effectiveAt;
+        lastAltruismSettings = AltruismSettingsStatus{altruism, altruismOverrides.revision, effectiveAt};
+        output.recordAltruismSettings(*lastAltruismSettings);
+    }
+    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize,
+                            forceFrame || newRevision || settingsChanged);
 }
 
 
@@ -170,7 +180,7 @@ void Simulation::buildPopulation(RandomUintGenerator &generator,
 unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator)
 {
     const auto selection = ParentSelector{grid, people}.select(
-        *activeChallenge, generation, params.genomeComparisonMethod, generator, params.altruism);
+        *activeChallenge, generation, params.genomeComparisonMethod, generator, altruismOverrides.values.overlay(params.altruism));
     if (const auto &counts = selection.altruism) {
         std::cout << counts->eligible << " passed, " << counts->sacrificed << " sacrificed, "
                   << counts->saved << " saved" << std::endl;
@@ -268,7 +278,8 @@ void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, 
             murderCount += people.deathQueueSize();
             endOfStep(simStep, generation, settings, generator);
             // The team cannot start another step until this single region ends.
-            if (commands && simStep + 1 < settings.stepsPerGeneration && !commands->processAtBoundary()) {
+            if (commands && simStep + 1 < settings.stepsPerGeneration
+                && !commands->processAtBoundary(altruismOverrides, {generation, simStep + 1})) {
                 runMode = RunMode::STOP;
             }
         }
@@ -316,6 +327,8 @@ void Simulation::run(int argc, char **argv)
     } closeCommands{commands};
 
     videoSchedule.reset();
+    altruismOverrides = {};
+    lastAltruismSettings.reset();
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
@@ -347,7 +360,7 @@ void Simulation::run(int argc, char **argv)
                     advanceGeneration(generation, murderCount, generator, generationError);
                     // Finish any rollover before applying commands from the final step.
                     if (commands && runMode == RunMode::RUN && generation < params.maxGenerations
-                        && !commands->processAtBoundary()) {
+                        && !commands->processAtBoundary(altruismOverrides, {generation, 0})) {
                         runMode = RunMode::STOP;
                     }
                 }

@@ -49,6 +49,13 @@ void SimulationPresentation::publishLiveFrame(unsigned generation, unsigned step
     }
 }
 
+void SimulationPresentation::recordAltruismSettings(const AltruismSettingsStatus &settings)
+{
+    if (liveFrames) {
+        liveFrames->recordAltruismSettings(settings);
+    }
+}
+
 void SimulationPresentation::finishRun(bool stopped)
 {
     if (liveFrames) {

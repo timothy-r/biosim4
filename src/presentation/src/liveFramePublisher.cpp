@@ -63,6 +63,7 @@ void LiveFramePublisher::start()
         runId = newRunId();
         frame.reset();
         generationStats.reset();
+        altruismSettings.reset();
         nextFrame = {};
         writeStatus("running");
         enabled = true;
@@ -123,6 +124,11 @@ void LiveFramePublisher::recordGeneration(const EpochLogEntry &entry)
     }
 }
 
+void LiveFramePublisher::recordAltruismSettings(const AltruismSettingsStatus &settings)
+{
+    altruismSettings = settings;
+}
+
 void LiveFramePublisher::finish(bool stopped)
 {
     if (!enabled) {
@@ -161,6 +167,18 @@ void LiveFramePublisher::writeStatus(const char *state) const
         output << "{\"generation\":" << generationStats->generation
                << ",\"geneticDiversity\":" << generationStats->geneticDiversity
                << ",\"averageGenomeLength\":" << generationStats->averageGenomeLength << '}';
+    } else {
+        output << "null";
+    }
+    output << ",\"altruismSettings\":";
+    if (altruismSettings) {
+        const auto &settings = *altruismSettings;
+        output << "{\"firstKinGeneration\":" << settings.values.firstKinGeneration
+               << ",\"similarityThreshold\":" << settings.values.similarityThreshold
+               << ",\"passesPerSacrifice\":" << settings.values.passesPerSacrifice
+               << ",\"revision\":" << settings.revision
+               << ",\"effectiveAt\":{\"generation\":" << settings.effectiveAt.generation
+               << ",\"step\":" << settings.effectiveAt.step << "}}";
     } else {
         output << "null";
     }

@@ -5,7 +5,12 @@
 #include <cerrno>
 #include <charconv>
 #include <cstring>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -31,6 +36,67 @@ char response(CommandResult result)
     case CommandResult::Closed: return 'C';
     }
     return 'E';
+}
+
+bool receiveByte(int socket, char &byte)
+{
+    ssize_t received;
+    do {
+        received = recv(socket, &byte, 1, 0);
+    } while (received < 0 && errno == EINTR);
+    return received == 1;
+}
+
+bool sendReply(int socket, std::string_view reply)
+{
+    while (!reply.empty()) {
+        const auto sent = send(socket, reply.data(), reply.size(), sendFlags);
+        if (sent < 0 && errno == EINTR) {
+            continue;
+        }
+        if (sent <= 0) {
+            return false;
+        }
+        reply.remove_prefix(static_cast<std::size_t>(sent));
+    }
+    return true;
+}
+
+// The private settings message carries three numbers in field order. -1 leaves a field unchanged.
+std::string changeAltruismSettings(int socket, SimulationCommands &commands)
+{
+    std::string line;
+    char byte = '\0';
+    while (line.size() < 128 && receiveByte(socket, byte) && byte != '\n') {
+        line += byte;
+    }
+    if (line.size() == 128 || byte != '\n') {
+        return {};
+    }
+    std::istringstream input(line);
+    input.imbue(std::locale::classic());
+    std::int64_t firstGeneration, passes;
+    double threshold;
+    if (!(input >> firstGeneration >> threshold >> passes) || !(input >> std::ws).eof()
+        || firstGeneration < -1 || firstGeneration > std::numeric_limits<unsigned>::max()
+        || passes < -1 || passes > std::numeric_limits<unsigned>::max()
+        || (threshold < 0.0 && threshold != -1.0)) {
+        return "V";
+    }
+    AltruismSettingsPatch patch;
+    if (firstGeneration != -1) patch.firstKinGeneration = static_cast<unsigned>(firstGeneration);
+    if (threshold != -1.0) patch.similarityThreshold = threshold;
+    if (passes != -1) patch.passesPerSacrifice = static_cast<unsigned>(passes);
+    const auto result = commands.submit(patch).get();
+    switch (result.status) {
+    case SettingsCommandResult::Status::Scheduled:
+        return "A" + std::to_string(result.revision) + ' ' + std::to_string(result.effectiveAt.generation)
+            + ' ' + std::to_string(result.effectiveAt.step) + '\n';
+    case SettingsCommandResult::Status::Invalid: return "V";
+    case SettingsCommandResult::Status::QueueFull: return "B";
+    case SettingsCommandResult::Status::Closed: return "C";
+    }
+    return "E";
 }
 
 } // namespace
@@ -70,15 +136,11 @@ void SimulationControlSocket::serve()
 {
     for (;;) {
         char request;
-        ssize_t received;
-        do {
-            received = recv(socket, &request, 1, 0);
-        } while (received < 0 && errno == EINTR);
-        if (received != 1) {
+        if (!receiveByte(socket, request)) {
             break;
         }
 
-        char reply = 'E';
+        std::string reply = "E";
         if (request == 'P' || request == 'R') {
             const auto command = request == 'P' ? SimulationCommand::Pause : SimulationCommand::Resume;
             reply = response(commands.submit(command).get());
@@ -86,12 +148,10 @@ void SimulationControlSocket::serve()
             reply = response(commands.submit(SimulationCommand::StepOnce).get());
         } else if (request == 'T') {
             reply = response(commands.submit(SimulationCommand::Stop).get());
+        } else if (request == 'A') {
+            reply = changeAltruismSettings(socket, commands);
         }
-        ssize_t sent;
-        do {
-            sent = send(socket, &reply, 1, sendFlags);
-        } while (sent < 0 && errno == EINTR);
-        if (sent != 1) {
+        if (reply.empty() || !sendReply(socket, reply)) {
             break;
         }
     }

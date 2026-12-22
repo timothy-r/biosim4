@@ -767,6 +767,47 @@ TEST_CASE_METHOD(ConfigFixture, "Cooperative Stop completes only the current ste
     CHECK(output.epochs.size() == stopAfterStep / 2);
 }
 
+TEST_CASE_METHOD(ConfigFixture, "Live Altruism patches apply at the next step and overlay INI reloads",
+                 "[Application][Simulation][Commands][Altruism]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        altruismPassesPerSacrifice@1 = 9
+        altruismSimilarityThreshold@1 = 0.4
+    )ini");
+
+    SimulationCommands commands;
+    const auto invalid = commands.submit(AltruismSettingsPatch{0, 0.5, 0}).get();
+    CHECK(invalid.status == SettingsCommandResult::Status::Invalid);
+    auto applied = commands.submit(AltruismSettingsPatch{20, std::nullopt, 3});
+
+    class SettingsOutput final : public RecordingOutput {
+    public:
+        void recordAltruismSettings(const AltruismSettingsStatus &snapshot) override
+        {
+            snapshots.push_back(snapshot);
+        }
+
+        std::vector<AltruismSettingsStatus> snapshots;
+    } output;
+    Simulation simulation(output, &commands);
+    run(simulation);
+
+    const auto result = applied.get();
+    REQUIRE(result.status == SettingsCommandResult::Status::Scheduled);
+    CHECK(result.revision == 1);
+    CHECK(result.effectiveAt.generation == 0);
+    CHECK(result.effectiveAt.step == 1);
+    REQUIRE(output.snapshots.size() == 3);
+    CHECK(output.snapshots[0].revision == 0);
+    CHECK(output.snapshots[0].values == AltruismSettings{});
+    CHECK(output.snapshots[1].revision == 1);
+    CHECK(output.snapshots[1].effectiveAt.step == 1);
+    CHECK(output.snapshots[1].values == AltruismSettings{20, 0.7f, 3});
+    CHECK(output.snapshots[2].revision == 1);
+    CHECK(output.snapshots[2].effectiveAt.step == 1);
+    CHECK(output.snapshots[2].values == AltruismSettings{20, 0.4f, 3});
+}
+
 class PopulationRecordingOutput final : public RecordingOutput {
 public:
     struct Agent {

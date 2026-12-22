@@ -21,6 +21,7 @@ public:
     void publishLiveFrame(unsigned generation, unsigned step, unsigned displayScale, unsigned agentSize,
                           bool force = false) override;
     void finishRun(bool stopped = false) override;
+    void recordAltruismSettings(const AltruismSettingsStatus &settings) override;
     void saveGenerationVideo(unsigned generation, const std::string &imageDir) override;
     void updateGraphLog(const std::string &command) override;
     bool appendEpochLog(const EpochLogEntry &entry, const std::string &logDir) override;

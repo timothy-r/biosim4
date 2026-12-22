@@ -1,18 +1,23 @@
 #include "paramManager.h"
 #include "simulation.h"
+#include "simulationCommands.h"
 #include "simulationOutput.h"
 #include "videoSchedule.h"
 #include "worldBuilder.h"
 #include "support/temporaryDirectory.h"
 #include "../../common/include/gridBuilder.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -587,6 +592,69 @@ constexpr std::string_view regressionSettings = R"ini(
     saveVideo = false
     updateGraphLog = false
 )ini";
+
+TEST_CASE_METHOD(ConfigFixture, "Cooperative pause waits for a completed step and resume continues the run",
+                 "[Application][Simulation][Commands]")
+{
+    using namespace std::chrono_literals;
+    unsigned threads = 1;
+    unsigned pauseAfterStep = 1;
+    SECTION("One worker pauses within a generation") {}
+    SECTION("Four workers pause after generation rollover")
+    {
+        threads = 4;
+        pauseAfterStep = 2;
+    }
+    writeConfig(std::string(regressionSettings) + "\nnumThreads = " + std::to_string(threads) + '\n');
+
+    SimulationCommands commands;
+    class PausingOutput final : public RecordingOutput {
+    public:
+        PausingOutput(SimulationCommands &commands, unsigned pauseAfterStep)
+            : commands{commands}, pauseAfterStep{pauseAfterStep} {}
+
+        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned) override
+        {
+            if (++steps == pauseAfterStep) {
+                auto result = commands.submit(SimulationCommand::Pause);
+                queuedDuringStep = result.wait_for(0s) == std::future_status::timeout;
+                pauseRequest.set_value(std::move(result));
+            }
+        }
+
+        SimulationCommands &commands;
+        unsigned pauseAfterStep;
+        std::atomic<unsigned> steps{0};
+        bool queuedDuringStep = false;
+        std::promise<std::future<CommandResult>> pauseRequest;
+    } output{commands, pauseAfterStep};
+
+    auto pauseRequest = output.pauseRequest.get_future();
+    auto controller = std::async(std::launch::async, [&] {
+        if (pauseRequest.wait_for(5s) != std::future_status::ready) {
+            commands.close();
+            return false;
+        }
+        auto pause = pauseRequest.get();
+        if (pause.wait_for(5s) != std::future_status::ready || pause.get() != CommandResult::Paused) {
+            commands.close();
+            return false;
+        }
+        std::this_thread::sleep_for(30ms);
+        const bool held = output.steps.load() == pauseAfterStep
+            && output.epochs.size() == pauseAfterStep / 2;
+        auto resume = commands.submit(SimulationCommand::Resume);
+        return resume.wait_for(5s) == std::future_status::ready && resume.get() == CommandResult::Running && held;
+    });
+
+    Simulation simulation(output, &commands);
+    run(simulation);
+    CHECK(controller.get());
+    CHECK(output.queuedDuringStep);
+    CHECK(output.steps.load() == 6);
+    CHECK(output.epochs.size() == 3);
+    CHECK(commands.submit(SimulationCommand::Pause).get() == CommandResult::Closed);
+}
 
 class PopulationRecordingOutput final : public RecordingOutput {
 public:

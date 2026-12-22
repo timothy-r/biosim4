@@ -20,12 +20,13 @@
 #include "../../domain/include/individualSensorContext.h"
 #include "../../domain/include/parentSelector.h"
 #include "../include/simulation.h"
+#include "../include/simulationCommands.h"
 #include "../include/simulationOutput.h"
 #include "../include/worldBuilder.h"
 
 namespace BS {
 
-Simulation::Simulation(SimulationOutput &output) : output{output}
+Simulation::Simulation(SimulationOutput &output, SimulationCommands *commands) : output{output}, commands{commands}
 {
 }
 
@@ -265,6 +266,10 @@ void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, 
         {
             murderCount += people.deathQueueSize();
             endOfStep(simStep, generation, settings, generator);
+            if (commands && simStep + 1 < settings.stepsPerGeneration) {
+                // The worker loop has finished and the team cannot start another step until this single region ends.
+                commands->processAtBoundary();
+            }
         }
     }
 }
@@ -301,6 +306,11 @@ The threads are:
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
+    struct CloseCommands {
+        SimulationCommands *queue;
+        ~CloseCommands() { if (queue) queue->close(); }
+    } closeCommands{commands};
+
     videoSchedule.reset();
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
@@ -315,6 +325,10 @@ void Simulation::run(int argc, char **argv)
     runMode = RunMode::RUN;
     unsigned murderCount;
     std::exception_ptr generationError;
+
+    if (commands && generation < params.maxGenerations) {
+        commands->processAtBoundary();
+    }
 
     // Inside the parallel region, be sure that shared data is not modified. Do the
     // modifications in the single-thread regions.
@@ -331,6 +345,10 @@ void Simulation::run(int argc, char **argv)
             #pragma omp single
             {
                 advanceGeneration(generation, murderCount, generator, generationError);
+                if (commands && runMode == RunMode::RUN && generation < params.maxGenerations) {
+                    // Finish any rollover before acknowledging a pause requested during the final step.
+                    commands->processAtBoundary();
+                }
             }
         }
     }

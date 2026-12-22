@@ -17,18 +17,19 @@
 namespace BS {
 
 class SimulationOutput;
+class SimulationCommands;
 
 class Simulation {
 public:
-    // The output object must outlive the simulation.
-    explicit Simulation(SimulationOutput &output);
+    // The output and optional command queue must outlive the simulation.
+    explicit Simulation(SimulationOutput &output, SimulationCommands *commands = nullptr);
     Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
 
     void run(int argc, char **argv);
 
 private:
-    enum class RunMode { STOP, RUN, PAUSE, ABORT };
+    enum class RunMode { STOP, RUN, ABORT };
 
     struct StepSettings {
         unsigned stepsPerGeneration;
@@ -72,6 +73,7 @@ private:
     People people{grid};
     std::vector<RandomUintGenerator> generators;
     SimulationOutput &output;
+    SimulationCommands *commands;
 };
 
 } // namespace BS

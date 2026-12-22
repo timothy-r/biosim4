@@ -3,6 +3,8 @@
 #include "../include/sensor.h"
 #include "../../common/include/random.h"
 
+#include <algorithm>
+
 #include <catch2/catch_test_macros.hpp>
 
 namespace BS {
@@ -105,6 +107,25 @@ TEST_CASE("Sexual inheritance combines parental genes at their average genome le
     CHECK(sawCombinedGenome);
     CHECK(shortParent->size() == 2);
     CHECK(longParent->size() == 6);
+}
+
+TEST_CASE("GenomeBuilder can sample parent entries beyond the 16-bit index range", "[GenomeBuilder]")
+{
+    constexpr unsigned firstWideIndex = 65536;
+    constexpr unsigned poolSize = 2 * firstWideIndex;
+    RandomUintGenerator generator;
+    generator.initialize(true, 12345);
+    GenomeBuilder builder(generator, 1, 8, 8, 0.0, 0.0, 0.0, false, false);
+    const auto parent = repeatedGene(firstParentGene, 1);
+    const auto distantParent = repeatedGene(secondParentGene, 1);
+    std::vector<std::shared_ptr<Genome>> pool(poolSize, distantParent);
+    std::fill_n(pool.begin(), firstWideIndex, parent);
+
+    bool choseWideIndex = false;
+    for (unsigned attempt = 0; attempt < 16; ++attempt) {
+        choseWideIndex |= builder.generateChildGenome(pool)->geneAt(0) == secondParentGene;
+    }
+    CHECK(choseWideIndex);
 }
 
 TEST_CASE("Genome insertion preserves inherited genes and respects the configured maximum", "[GenomeBuilder]")

@@ -63,7 +63,7 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(Catch2)
 
-find_package(OpenCV REQUIRED COMPONENTS core videoio)
+find_package(OpenCV REQUIRED COMPONENTS core imgcodecs videoio)
 
 add_executable(${exe_name} ${sources})
 target_include_directories(${exe_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ${OpenCV_INCLUDE_DIRS})

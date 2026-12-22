@@ -20,17 +20,19 @@
 #include "../../domain/include/individualSensorContext.h"
 #include "../../domain/include/parentSelector.h"
 #include "../include/simulation.h"
+#include "../include/simulationCommands.h"
 #include "../include/simulationOutput.h"
 #include "../include/worldBuilder.h"
 
 namespace BS {
 
-Simulation::Simulation(SimulationOutput &output) : output{output}
+Simulation::Simulation(SimulationOutput &output, SimulationCommands *commands) : output{output}, commands{commands}
 {
 }
 
 void Simulation::initializeWorld()
 {
+    activeChallenge = Challenge::fromId(params.challenge);
     generators.resize(params.startup.numThreads);
     generators.front().initialize(params.startup.deterministic, params.startup.RNGSeed);
 
@@ -38,6 +40,15 @@ void Simulation::initializeWorld()
     signals.init(params.startup.signalLayers);
     people.init(params.startup.population);
     output.startWorld(grid, people);
+}
+
+bool Simulation::reloadSettings(unsigned generation)
+{
+    const auto scheduledChange = paramManager.reloadFromConfigFile(generation, people);
+    if (activeChallenge->id() != params.challenge) {
+        activeChallenge = Challenge::fromId(params.challenge);
+    }
+    return scheduledChange;
 }
 
 
@@ -104,7 +115,7 @@ mode to take care of several things:
 void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSettings &settings,
                            RandomUintGenerator &generator)
 {
-    settings.challenge.recordStep(people, grid, simStep, settings.stepsPerGeneration, generator);
+    activeChallenge->recordStep(people, grid, simStep, settings.stepsPerGeneration, generator);
 
     people.drainDeathQueue();
     people.drainMoveQueue();
@@ -113,6 +124,18 @@ void Simulation::endOfStep(unsigned simStep, unsigned generation, const StepSett
     if (settings.recordVideo) {
         output.saveVideoFrame(simStep, generation, settings.displayScale, settings.agentSize);
     }
+    const bool forceFrame = commands && commands->completeStep();
+    const auto altruism = altruismOverrides.values.overlay(params.altruism);
+    const bool newRevision = lastAltruismSettings && lastAltruismSettings->revision != altruismOverrides.revision;
+    const bool settingsChanged = lastAltruismSettings && !(lastAltruismSettings->values == altruism);
+    if (!lastAltruismSettings || newRevision || settingsChanged) {
+        const auto effectiveAt = !lastAltruismSettings || newRevision ? StepPosition{generation, simStep}
+            : lastAltruismSettings->effectiveAt;
+        lastAltruismSettings = AltruismSettingsStatus{altruism, altruismOverrides.revision, effectiveAt};
+        output.recordAltruismSettings(*lastAltruismSettings);
+    }
+    output.publishLiveFrame(generation, simStep, settings.displayScale, settings.agentSize,
+                            forceFrame || newRevision || settingsChanged);
 }
 
 
@@ -156,9 +179,8 @@ void Simulation::buildPopulation(RandomUintGenerator &generator,
 // Select parents after the step queues have been drained, report the epoch, and rebuild the world.
 unsigned Simulation::spawnNewGeneration(unsigned generation, unsigned murderCount, RandomUintGenerator &generator)
 {
-    const auto challenge = Challenge::fromId(params.challenge).value();
     const auto selection = ParentSelector{grid, people}.select(
-        challenge, generation, params.genomeComparisonMethod, generator);
+        *activeChallenge, generation, params.genomeComparisonMethod, generator, altruismOverrides.values.overlay(params.altruism));
     if (const auto &counts = selection.altruism) {
         std::cout << counts->eligible << " passed, " << counts->sacrificed << " sacrificed, "
                   << counts->saved << " saved" << std::endl;
@@ -193,11 +215,11 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
     endOfGeneration(generation);
 
     const unsigned nextGeneration = generation + 1;
-    if (paramManager.reloadFromConfigFile(nextGeneration, people)) {
-        videoSchedule.recordScheduledChange(nextGeneration);
-    }
 
     try {
+        if (reloadSettings(nextGeneration)) {
+            videoSchedule.recordScheduledChange(nextGeneration);
+        }
         const auto survivors = spawnNewGeneration(generation, murderCount, generator);
         if (survivors == 0) {
             videoSchedule.reset();
@@ -209,8 +231,8 @@ void Simulation::advanceGeneration(unsigned &generation, unsigned murderCount, R
             output.displaySampleGenomes(people, params.startup.population, params.displaySampleGenomes);
         }
         generation = nextGeneration;
-    } catch (const std::invalid_argument &) {
-        // Leave the OpenMP region before propagating an invalid generation configuration.
+    } catch (...) {
+        // Leave the OpenMP region before propagating errors from the generation transition.
         generationError = std::current_exception();
         runMode = RunMode::ABORT;
     }
@@ -227,7 +249,6 @@ Simulation::StepSettings Simulation::stepSettings(unsigned generation) const
         params.genomeComparisonMethod,
         params.responsivenessCurveKFactor,
         params.killEnable,
-        Challenge::fromId(params.challenge).value(),
         shouldSaveVideo(generation),
         params.displayScale,
         params.agentSize,
@@ -256,6 +277,14 @@ void Simulation::runGenerationSteps(unsigned generation, unsigned &murderCount, 
         {
             murderCount += people.deathQueueSize();
             endOfStep(simStep, generation, settings, generator);
+            // The team cannot start another step until this single region ends.
+            if (commands && simStep + 1 < settings.stepsPerGeneration
+                && !commands->processAtBoundary(altruismOverrides, {generation, simStep + 1})) {
+                runMode = RunMode::STOP;
+            }
+        }
+        if (simStep + 1 < settings.stepsPerGeneration && runMode == RunMode::STOP) {
+            return;
         }
     }
 }
@@ -292,7 +321,14 @@ The threads are:
 ********************************************************************************/
 void Simulation::run(int argc, char **argv)
 {
+    struct CloseCommands {
+        SimulationCommands *queue;
+        ~CloseCommands() { if (queue) queue->close(); }
+    } closeCommands{commands};
+
     videoSchedule.reset();
+    altruismOverrides = {};
+    lastAltruismSettings.reset();
     paramManager.setDefaults();
     paramManager.registerConfigFile(argc > 1 ? argv[1] : "biosim4.ini");
     paramManager.updateFromConfigFile(0);
@@ -318,18 +354,30 @@ void Simulation::run(int argc, char **argv)
         while (runMode == RunMode::RUN && generation < params.maxGenerations) { // generation loop
             const auto settings = stepSettings(generation);
             runGenerationSteps(generation, murderCount, settings, generator);
-
             #pragma omp single
             {
-                advanceGeneration(generation, murderCount, generator, generationError);
+                if (runMode == RunMode::RUN) {
+                    advanceGeneration(generation, murderCount, generator, generationError);
+                    // Finish any rollover before applying commands from the final step.
+                    if (commands && runMode == RunMode::RUN && generation < params.maxGenerations
+                        && !commands->processAtBoundary(altruismOverrides, {generation, 0})) {
+                        runMode = RunMode::STOP;
+                    }
+                }
             }
         }
     }
     if (generationError) {
         std::rethrow_exception(generationError);
     }
-    output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
-
+    const bool stopped = runMode == RunMode::STOP;
+    if (!stopped) {
+        output.displaySampleGenomes(people, params.startup.population, 3); // final report, for debugging
+    }
+    output.finishRun(stopped);
+    if (commands) {
+        commands->close(stopped ? CommandResult::Stopped : CommandResult::Finished);
+    }
     std::cout << "Simulator exit." << std::endl;
 
 }

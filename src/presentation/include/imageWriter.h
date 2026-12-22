@@ -8,6 +8,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -43,12 +44,13 @@ struct ImageWriter {
     void startNewGeneration();
     bool saveVideoFrame(unsigned displayScale, unsigned agentSize);
     bool saveVideoFrameSync(unsigned displayScale, unsigned agentSize);
+    void saveLiveFrame(const std::filesystem::path &file, unsigned displayScale, unsigned agentSize);
     void saveGenerationVideo(unsigned generation, const std::string &imageDir);
     void abort();
     void saveFrameThread(); // runs in a thread
     std::atomic<unsigned> droppedFrameCount;
 private:
-    void captureFrame(unsigned displayScale, unsigned agentSize);
+    void captureFrame(ImageFrameData &frame, unsigned displayScale, unsigned agentSize) const;
     void saveOneFrameImmed(const ImageFrameData &data);
 
     const Grid &grid;

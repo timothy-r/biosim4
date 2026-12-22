@@ -3,8 +3,16 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 
 namespace BS {
+
+SimulationPresentation::SimulationPresentation(std::filesystem::path liveFrameDirectory)
+{
+    if (!liveFrameDirectory.empty()) {
+        liveFrames.emplace(std::move(liveFrameDirectory));
+    }
+}
 
 SimulationPresentation::~SimulationPresentation() noexcept = default;
 
@@ -16,6 +24,9 @@ void SimulationPresentation::printSensorsActions()
 void SimulationPresentation::startWorld(const Grid &grid, const People &people)
 {
     imageWriter.emplace(grid, people);
+    if (liveFrames) {
+        liveFrames->start();
+    }
 }
 
 void SimulationPresentation::reportInvalidSensorReading(Sensor sensor, float value)
@@ -27,6 +38,28 @@ void SimulationPresentation::saveVideoFrame(unsigned, unsigned, unsigned display
 {
     if (!imageWriter->saveVideoFrameSync(displayScale, agentSize)) {
         std::cout << "imageWriter busy" << std::endl;
+    }
+}
+
+void SimulationPresentation::publishLiveFrame(unsigned generation, unsigned step,
+                                              unsigned displayScale, unsigned agentSize, bool force)
+{
+    if (liveFrames) {
+        liveFrames->publish(*imageWriter, generation, step, displayScale, agentSize, force);
+    }
+}
+
+void SimulationPresentation::recordAltruismSettings(const AltruismSettingsStatus &settings)
+{
+    if (liveFrames) {
+        liveFrames->recordAltruismSettings(settings);
+    }
+}
+
+void SimulationPresentation::finishRun(bool stopped)
+{
+    if (liveFrames) {
+        liveFrames->finish(stopped);
     }
 }
 
@@ -42,6 +75,9 @@ void SimulationPresentation::updateGraphLog(const std::string &command)
 
 bool SimulationPresentation::appendEpochLog(const EpochLogEntry &entry, const std::string &logDir)
 {
+    if (liveFrames) {
+        liveFrames->recordGeneration(entry);
+    }
     return BS::appendEpochLog(entry, logDir);
 }
 

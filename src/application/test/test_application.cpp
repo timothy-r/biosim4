@@ -1,18 +1,24 @@
 #include "paramManager.h"
 #include "simulation.h"
+#include "simulationCommands.h"
 #include "simulationOutput.h"
 #include "videoSchedule.h"
 #include "worldBuilder.h"
 #include "support/temporaryDirectory.h"
 #include "../../common/include/gridBuilder.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <fstream>
+#include <future>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -57,6 +63,9 @@ TEST_CASE("ParamManager initializes the simulation defaults", "[Application][Par
     CHECK(params.startup.sizeY == 128);
     CHECK(params.startup.population == 3000);
     CHECK(params.stepsPerGeneration == 300);
+    CHECK(params.altruism.firstKinGeneration == 12);
+    CHECK(params.altruism.similarityThreshold == 0.7f);
+    CHECK(params.altruism.passesPerSacrifice == 10);
     CHECK(params.genomeComparisonMethod == GenomeComparisonMethod::HammingBits);
     CHECK(params.genomeAnalysisStride == params.videoStride);
     CHECK(params.updateGraphLogStride == params.videoStride);
@@ -216,6 +225,39 @@ TEST_CASE_METHOD(ConfigFixture, "ParamManager reports the final effective schedu
     CHECK(manager.getParamRef().stepsPerGeneration == 4);
     CHECK(manager.getParamRef().challenge == 6);
     CHECK(manager.getParamRef().startup.population == 3000);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Altruism settings reload at the generation boundary",
+                 "[Application][ParamManager][Altruism]")
+{
+    writeConfig(R"ini(
+        altruismFirstKinGeneration = 5
+        altruismSimilarityThreshold = 0.8
+        altruismPassesPerSacrifice = 3
+        altruismFirstKinGeneration@2 = 2
+        altruismSimilarityThreshold@2 = 0
+        altruismPassesPerSacrifice@2 = 4
+        altruismFirstKinGeneration@3 = 0
+        altruismSimilarityThreshold@3 = 1.01
+        altruismPassesPerSacrifice@3 = 65536
+    )ini");
+    ParamManager manager;
+    manager.setDefaults();
+    manager.registerConfigFile(config.c_str());
+    manager.updateFromConfigFile(0);
+    const auto &settings = manager.getParamRef().altruism;
+    CHECK(settings.firstKinGeneration == 5);
+    CHECK(settings.similarityThreshold == 0.8f);
+    CHECK(settings.passesPerSacrifice == 3);
+
+    Grid grid;
+    People people{grid};
+    CHECK_FALSE(manager.reloadFromConfigFile(1, people));
+    CHECK(manager.reloadFromConfigFile(2, people));
+    CHECK_FALSE(manager.reloadFromConfigFile(3, people));
+    CHECK(settings.firstKinGeneration == 2);
+    CHECK(settings.similarityThreshold == 0.0f);
+    CHECK(settings.passesPerSacrifice == 4);
 }
 
 TEST_CASE_METHOD(ConfigFixture, "Each startup setting ignores a scheduled change after initialization",
@@ -551,6 +593,220 @@ constexpr std::string_view regressionSettings = R"ini(
     saveVideo = false
     updateGraphLog = false
 )ini";
+
+TEST_CASE_METHOD(ConfigFixture, "Cooperative pause and single stepping wait for completed frames",
+                 "[Application][Simulation][Commands]")
+{
+    using namespace std::chrono_literals;
+    unsigned threads = 1;
+    unsigned pauseAfterStep = 1;
+    unsigned stepsToAdvance = 1;
+    SECTION("One worker pauses within a generation and steps through rollover") {}
+    SECTION("Four workers pause after rollover and step through the end of the run")
+    {
+        threads = 4;
+        pauseAfterStep = 2;
+        stepsToAdvance = 4;
+    }
+    writeConfig(std::string(regressionSettings) + "\nsaveVideo = true\nnumThreads = " + std::to_string(threads) + '\n');
+
+    SimulationCommands commands;
+    class PausingOutput final : public RecordingOutput {
+    public:
+        PausingOutput(SimulationCommands &commands, unsigned pauseAfterStep)
+            : commands{commands}, pauseAfterStep{pauseAfterStep} {}
+
+        void saveVideoFrame(unsigned, unsigned, unsigned, unsigned) override
+        {
+            if (steps.load() + 1 == pauseAfterStep) {
+                auto result = commands.submit(SimulationCommand::Pause);
+                queuedDuringStep = result.wait_for(0s) == std::future_status::timeout;
+                pauseRequest.set_value(std::move(result));
+            }
+        }
+
+        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned, bool force) override
+        {
+            ++steps;
+            forcedFrames += force;
+        }
+
+        SimulationCommands &commands;
+        unsigned pauseAfterStep;
+        std::atomic<unsigned> steps{0};
+        unsigned forcedFrames = 0;
+        bool queuedDuringStep = false;
+        std::promise<std::future<CommandResult>> pauseRequest;
+    } output{commands, pauseAfterStep};
+
+    auto pauseRequest = output.pauseRequest.get_future();
+    auto controller = std::async(std::launch::async, [&] {
+        if (pauseRequest.wait_for(5s) != std::future_status::ready) {
+            commands.close();
+            return false;
+        }
+        auto pause = pauseRequest.get();
+        if (pause.wait_for(5s) != std::future_status::ready || pause.get() != CommandResult::Paused) {
+            commands.close();
+            return false;
+        }
+        std::this_thread::sleep_for(30ms);
+        const bool held = output.steps.load() == pauseAfterStep
+            && output.epochs.size() == pauseAfterStep / 2;
+        for (unsigned count = 1; count <= stepsToAdvance; ++count) {
+            auto step = commands.submit(SimulationCommand::StepOnce);
+            const auto expectedSteps = pauseAfterStep + count;
+            const auto expectedResult = expectedSteps == 6 ? CommandResult::Finished : CommandResult::Paused;
+            if (step.wait_for(5s) != std::future_status::ready || step.get() != expectedResult
+                || output.steps.load() != expectedSteps || output.epochs.size() != expectedSteps / 2) {
+                commands.close();
+                return false;
+            }
+        }
+        if (pauseAfterStep + stepsToAdvance == 6) {
+            return held;
+        }
+
+        auto resume = commands.submit(SimulationCommand::Resume);
+        if (resume.wait_for(5s) != std::future_status::ready) {
+            commands.close();
+            return false;
+        }
+        return resume.get() == CommandResult::Running && held;
+    });
+
+    Simulation simulation(output, &commands);
+    run(simulation);
+    CHECK(controller.get());
+    CHECK(output.queuedDuringStep);
+    CHECK(output.steps.load() == 6);
+    CHECK(output.forcedFrames == 1 + stepsToAdvance);
+    CHECK(output.epochs.size() == 3);
+    CHECK(commands.submit(SimulationCommand::Pause).get() == CommandResult::Closed);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Cooperative Stop completes only the current step and closes the run",
+                 "[Application][Simulation][Commands]")
+{
+    using namespace std::chrono_literals;
+    unsigned threads = 1;
+    unsigned stopAfterStep = 1;
+    bool pauseFirst = false;
+    SECTION("Stop during a step") {}
+    SECTION("Stop during the last step of a generation with four workers")
+    {
+        threads = 4;
+        stopAfterStep = 2;
+    }
+    SECTION("Stop while paused with four workers")
+    {
+        threads = 4;
+        pauseFirst = true;
+    }
+    writeConfig(std::string(regressionSettings) + "\nsaveVideo = true\nnumThreads = " + std::to_string(threads) + '\n');
+
+    SimulationCommands commands;
+    class StoppingOutput final : public RecordingOutput {
+    public:
+        StoppingOutput(SimulationCommands &commands, unsigned stopAfterStep)
+            : commands{commands}, stopAfterStep{stopAfterStep} {}
+
+        void saveVideoFrame(unsigned, unsigned, unsigned, unsigned) override
+        {
+            if (steps + 1 == stopAfterStep) {
+                stop = commands.submit(SimulationCommand::Stop);
+                queuedDuringStep = stop->wait_for(0s) == std::future_status::timeout;
+            }
+        }
+
+        void publishLiveFrame(unsigned, unsigned, unsigned, unsigned, bool force) override
+        {
+            ++steps;
+            forcedFrames += force;
+        }
+
+        void finishRun(bool wasStopped) override { stopped = wasStopped; }
+
+        SimulationCommands &commands;
+        unsigned stopAfterStep;
+        unsigned steps = 0;
+        unsigned forcedFrames = 0;
+        bool queuedDuringStep = false;
+        bool stopped = false;
+        std::optional<std::future<CommandResult>> stop;
+    } output{commands, pauseFirst ? 0U : stopAfterStep};
+
+    std::future<CommandResult> controller;
+    if (pauseFirst) {
+        controller = std::async(std::launch::async, [&commands, pause = commands.submit(SimulationCommand::Pause)]() mutable {
+            if (pause.wait_for(5s) != std::future_status::ready || pause.get() != CommandResult::Paused) {
+                commands.close();
+                return CommandResult::Closed;
+            }
+            auto stop = commands.submit(SimulationCommand::Stop);
+            if (stop.wait_for(5s) != std::future_status::ready) {
+                commands.close();
+                return CommandResult::Closed;
+            }
+            return stop.get();
+        });
+    }
+
+    Simulation simulation(output, &commands);
+    run(simulation);
+    if (pauseFirst) {
+        CHECK(controller.get() == CommandResult::Stopped);
+    } else {
+        REQUIRE(output.stop.has_value());
+        CHECK(output.stop->get() == CommandResult::Stopped);
+        CHECK(output.queuedDuringStep);
+    }
+    CHECK(output.stopped);
+    CHECK(output.steps == stopAfterStep);
+    CHECK(output.forcedFrames == 1);
+    CHECK(output.epochs.size() == stopAfterStep / 2);
+}
+
+TEST_CASE_METHOD(ConfigFixture, "Live Altruism patches apply at the next step and overlay INI reloads",
+                 "[Application][Simulation][Commands][Altruism]")
+{
+    writeConfig(std::string(regressionSettings) + R"ini(
+        altruismPassesPerSacrifice@1 = 9
+        altruismSimilarityThreshold@1 = 0.4
+    )ini");
+
+    SimulationCommands commands;
+    const auto invalid = commands.submit(AltruismSettingsPatch{0, 0.5, 0}).get();
+    CHECK(invalid.status == SettingsCommandResult::Status::Invalid);
+    auto applied = commands.submit(AltruismSettingsPatch{20, std::nullopt, 3});
+
+    class SettingsOutput final : public RecordingOutput {
+    public:
+        void recordAltruismSettings(const AltruismSettingsStatus &snapshot) override
+        {
+            snapshots.push_back(snapshot);
+        }
+
+        std::vector<AltruismSettingsStatus> snapshots;
+    } output;
+    Simulation simulation(output, &commands);
+    run(simulation);
+
+    const auto result = applied.get();
+    REQUIRE(result.status == SettingsCommandResult::Status::Scheduled);
+    CHECK(result.revision == 1);
+    CHECK(result.effectiveAt.generation == 0);
+    CHECK(result.effectiveAt.step == 1);
+    REQUIRE(output.snapshots.size() == 3);
+    CHECK(output.snapshots[0].revision == 0);
+    CHECK(output.snapshots[0].values == AltruismSettings{});
+    CHECK(output.snapshots[1].revision == 1);
+    CHECK(output.snapshots[1].effectiveAt.step == 1);
+    CHECK(output.snapshots[1].values == AltruismSettings{20, 0.7f, 3});
+    CHECK(output.snapshots[2].revision == 1);
+    CHECK(output.snapshots[2].effectiveAt.step == 1);
+    CHECK(output.snapshots[2].values == AltruismSettings{20, 0.4f, 3});
+}
 
 class PopulationRecordingOutput final : public RecordingOutput {
 public:

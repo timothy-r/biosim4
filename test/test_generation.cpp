@@ -25,7 +25,7 @@ struct SimulationGenerationTestAccess {
 
     static bool reload(Simulation &simulation, unsigned generation)
     {
-        return simulation.paramManager.reloadFromConfigFile(generation, simulation.people);
+        return simulation.reloadSettings(generation);
     }
 
     static void endStep(Simulation &simulation)
@@ -527,16 +527,57 @@ TEST_CASE_METHOD(GenerationFixture, "Touch-wall survival remembers a wall hit af
         people[index].loc = {5, 3};
         people[index].challengeBits = 0;
     }
-    const auto challenge = Challenge::fromId(Challenge::TouchAnyWall).value();
+    const auto challenge = Challenge::fromId(Challenge::TouchAnyWall);
     auto &individual = people[1];
     individual.alive = true;
-    CHECK_FALSE(challenge.evaluate(individual, grid).first);
+    CHECK_FALSE(challenge->evaluate(individual, grid).first);
 
     individual.loc = {5, 7};
     SimulationGenerationTestAccess::endStep(simulation);
     individual.loc = {5, 6};
-    CHECK(challenge.evaluate(individual, grid).first);
+    CHECK(challenge->evaluate(individual, grid).first);
     CHECK(people[2].challengeBits == 0);
+}
+
+TEST_CASE("Reloading a challenge changes which rule records simulation steps", "[Generation][Challenge][Reload]")
+{
+    Test::TemporaryDirectory directory{"biosim4-challenge-reload-"};
+    const auto config = (directory.path() / "test.ini").string();
+    {
+        std::ofstream settings(config);
+        settings << R"ini(
+            sizeX = 12
+            sizeY = 8
+            population = 1
+            challenge = 7
+            challenge@1 = 12
+            challenge@2 = 99
+            saveVideo = false
+        )ini";
+        settings.close();
+        REQUIRE(settings.good());
+    }
+
+    using Access = SimulationGenerationTestAccess;
+    SimulationPresentation presentation;
+    Simulation simulation(presentation);
+    Access::resetWorld(simulation, config.c_str());
+    auto &individual = Access::people(simulation)[1];
+    individual.loc = {5, 7};
+    individual.alive = true;
+    individual.challengeBits = 0;
+
+    Access::endStep(simulation);
+    CHECK(individual.challengeBits == 0);
+
+    REQUIRE(Access::reload(simulation, 1));
+    Access::endStep(simulation);
+    CHECK(individual.challengeBits == 1);
+
+    individual.challengeBits = 0;
+    CHECK_FALSE(Access::reload(simulation, 2));
+    Access::endStep(simulation);
+    CHECK(individual.challengeBits == 1);
 }
 
 } // namespace BS

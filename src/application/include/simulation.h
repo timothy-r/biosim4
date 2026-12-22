@@ -2,6 +2,7 @@
 
 #include <exception>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -12,23 +13,25 @@
 #include "../../domain/include/people.h"
 #include "../../domain/include/signals.h"
 #include "paramManager.h"
+#include "altruismSettingsChange.h"
 #include "videoSchedule.h"
 
 namespace BS {
 
 class SimulationOutput;
+class SimulationCommands;
 
 class Simulation {
 public:
-    // The output object must outlive the simulation.
-    explicit Simulation(SimulationOutput &output);
+    // The output and optional command queue must outlive the simulation.
+    explicit Simulation(SimulationOutput &output, SimulationCommands *commands = nullptr);
     Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
 
     void run(int argc, char **argv);
 
 private:
-    enum class RunMode { STOP, RUN, PAUSE, ABORT };
+    enum class RunMode { STOP, RUN, ABORT };
 
     struct StepSettings {
         unsigned stepsPerGeneration;
@@ -38,13 +41,13 @@ private:
         GenomeComparisonMethod genomeComparisonMethod;
         unsigned responsivenessCurveKFactor;
         bool killEnable;
-        Challenge challenge;
         bool recordVideo;
         unsigned displayScale;
         unsigned agentSize;
     };
 
     void initializeWorld();
+    bool reloadSettings(unsigned generation);
     StepSettings stepSettings(unsigned generation) const;
     void runGenerationSteps(unsigned generation, unsigned &murderCount, const StepSettings &settings,
                             RandomUintGenerator &generator);
@@ -66,11 +69,15 @@ private:
     VideoSchedule videoSchedule;
     ParamManager paramManager;
     const Params &params{paramManager.getParamRef()};
+    std::unique_ptr<Challenge> activeChallenge;
+    AltruismOverrides altruismOverrides;
+    std::optional<AltruismSettingsStatus> lastAltruismSettings;
     Grid grid;
     Signals signals{grid};
     People people{grid};
     std::vector<RandomUintGenerator> generators;
     SimulationOutput &output;
+    SimulationCommands *commands;
 };
 
 } // namespace BS

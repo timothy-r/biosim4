@@ -23,7 +23,7 @@ protected:
 
     std::pair<bool, float> evaluate(Challenge::Id id) const
     {
-        return Challenge::fromId(id).value().evaluate(individual, grid);
+        return Challenge::fromId(id)->evaluate(individual, grid);
     }
 
     Grid grid;
@@ -37,19 +37,21 @@ TEST_CASE("Challenge accepts the configured IDs and rejects unknown IDs", "[Doma
     for (unsigned id = 0; id <= 18; ++id) {
         CAPTURE(id);
         const auto challenge = Challenge::fromId(id);
-        REQUIRE(challenge.has_value());
+        REQUIRE(challenge != nullptr);
+        CHECK(Challenge::supports(id));
         CHECK(challenge->id() == id);
     }
 
     const auto unweighted = Challenge::fromId(40);
-    REQUIRE(unweighted.has_value());
+    REQUIRE(unweighted != nullptr);
     CHECK(unweighted->id() == Challenge::CenterUnweighted);
     for (unsigned id = 19; id < 40; ++id) {
         CAPTURE(id);
-        CHECK_FALSE(Challenge::fromId(id).has_value());
+        CHECK(Challenge::fromId(id) == nullptr);
+        CHECK_FALSE(Challenge::supports(id));
     }
-    CHECK_FALSE(Challenge::fromId(41).has_value());
-    CHECK_FALSE(Challenge::fromId(std::numeric_limits<unsigned>::max()).has_value());
+    CHECK(Challenge::fromId(41) == nullptr);
+    CHECK(Challenge::fromId(std::numeric_limits<unsigned>::max()) == nullptr);
 }
 
 TEST_CASE_METHOD(ChallengeFixture, "Circle survival includes its radius and grades distance from the center",
@@ -254,8 +256,8 @@ TEST_CASE("Radioactive walls switch at mid-generation and draw only for exposed 
     expectedGenerator(); // Draw for the individual at the active wall.
     const bool secondLivingAgentDies = expectedGenerator() / static_cast<float>(RANDOM_UINT_MAX) < 0.5f;
 
-    const auto challenge = Challenge::fromId(Challenge::RadioactiveWalls).value();
-    challenge.recordStep(people, grid, step, stepsPerGeneration, generator);
+    const auto challenge = Challenge::fromId(Challenge::RadioactiveWalls);
+    challenge->recordStep(people, grid, step, stepsPerGeneration, generator);
     CHECK(generator() == expectedGenerator());
     CHECK(people.deathQueueSize() == (secondLivingAgentDies ? 2U : 1U));
     CHECK(people[1].alive);
@@ -289,24 +291,24 @@ TEST_CASE("Location sequence records one barrier visit per step in order",
 
     RandomUintGenerator generator;
     generator.initialize(true, 12345);
-    const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
+    const auto challenge = Challenge::fromId(Challenge::LocationSequence);
     individual.loc = {30, 5};
-    challenge.recordStep(people, grid, 0, 1, generator);
+    challenge->recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0);
-    CHECK_FALSE(challenge.evaluate(individual, grid).first);
+    CHECK_FALSE(challenge->evaluate(individual, grid).first);
 
     individual.loc = {5, 5}; // Within range of the first two centers.
-    challenge.recordStep(people, grid, 0, 1, generator);
+    challenge->recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b001);
 
-    challenge.recordStep(people, grid, 0, 1, generator);
+    challenge->recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b011);
 
     individual.loc = {30, 5};
-    challenge.recordStep(people, grid, 0, 1, generator);
+    challenge->recordStep(people, grid, 0, 1, generator);
     CHECK(individual.challengeBits == 0b111);
     CHECK(people[2].challengeBits == 0);
-    const auto [passed, score] = challenge.evaluate(individual, grid);
+    const auto [passed, score] = challenge->evaluate(individual, grid);
     CHECK(passed);
     CHECK(score == Catch::Approx(3.0 / std::numeric_limits<unsigned>::digits));
 }
@@ -329,12 +331,12 @@ TEST_CASE("Location sequence tracks only the visits that fit the individual's bi
 
     RandomUintGenerator generator;
     generator.initialize(true, 12345);
-    const auto challenge = Challenge::fromId(Challenge::LocationSequence).value();
+    const auto challenge = Challenge::fromId(Challenge::LocationSequence);
     for (int step = 0; step <= std::numeric_limits<unsigned>::digits; ++step) {
-        challenge.recordStep(people, grid, 0, 1, generator);
+        challenge->recordStep(people, grid, 0, 1, generator);
     }
     CHECK(individual.challengeBits == std::numeric_limits<unsigned>::max());
-    CHECK(challenge.evaluate(individual, grid) == std::make_pair(true, 1.0f));
+    CHECK(challenge->evaluate(individual, grid) == std::make_pair(true, 1.0f));
 }
 
 } // namespace BS

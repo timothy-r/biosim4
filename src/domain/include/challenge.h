@@ -1,6 +1,6 @@
 #pragma once
 
-#include <optional>
+#include <memory>
 #include <utility>
 
 namespace BS {
@@ -8,6 +8,7 @@ namespace BS {
 class Grid;
 class Individual;
 class People;
+struct AltruismSettings;
 struct RandomUintGenerator;
 
 class Challenge {
@@ -36,18 +37,27 @@ public:
         CenterUnweighted = 40,
     };
 
-    static std::optional<Challenge> fromId(unsigned id);
+    virtual ~Challenge() = default;
+
+    static bool supports(unsigned id);
+    static std::unique_ptr<Challenge> fromId(unsigned id);
     Id id() const;
 
     // Records challenge progress and queues any deaths caused by the challenge.
-    void recordStep(People &people, const Grid &grid, unsigned simStep,
-                    unsigned stepsPerGeneration, RandomUintGenerator &generator) const;
+    virtual void recordStep(People &people, const Grid &grid, unsigned simStep,
+                            unsigned stepsPerGeneration, RandomUintGenerator &generator) const;
 
     // Returns whether the individual passes and the score used to rank parents.
     std::pair<bool, float> evaluate(const Individual &individual, const Grid &grid) const;
 
-private:
+    // A challenge can supply a secondary rule for matching sacrifices to eligible parents.
+    virtual const Challenge *sacrificeRule(unsigned completedGeneration, const AltruismSettings &settings) const;
+
+protected:
     explicit Challenge(Id id);
+    virtual std::pair<bool, float> evaluateSurvivor(const Individual &individual, const Grid &grid) const = 0;
+
+private:
     Id challengeId;
 };
 

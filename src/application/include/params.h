@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "../../domain/include/altruismSettings.h"
 #include "../../domain/include/genome.h"
 
 namespace BS {
@@ -64,6 +65,7 @@ struct Params {
     bool updateGraphLog;
     unsigned updateGraphLogStride; // > 0
     unsigned challenge;
+    AltruismSettings altruism;
     unsigned barrierType; // >= 0
 
     std::string logDir;

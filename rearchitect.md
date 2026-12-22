@@ -48,6 +48,10 @@
 * Provide an API to control a simulation
 * Expose the API over HTTP
 * Expose the simulation controls via tools in an MCP server
+* recording simulations for analytics
+* publish metrics of a simulation
+* store metrics - RDBMS? elastic search?
+* analysis code based on data
 
 # Questions
 
